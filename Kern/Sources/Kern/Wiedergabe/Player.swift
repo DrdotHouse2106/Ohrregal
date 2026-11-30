@@ -276,7 +276,20 @@ public final class Player {
 
     // MARK: Steuerung
 
-    public func umschalten() { if spielt { pauseGrund = "app" }; spielt ? player.pause() : player.play() }
+    public func umschalten() {
+        if spielt { pauseGrund = "app"; player.pause(); return }
+        fortsetzen()
+    }
+
+    private func fortsetzen() {
+        // Nach langer Pause oder Netzwechsel (WLAN → Mobilfunk) kann der Stream abgebrochen sein; dann wartet AVPlayer
+        // ewig. Musik deshalb an derselben Stelle neu laden.
+        if !istHoerbuch, !istRadio, spuren.indices.contains(spur),
+           player.currentItem == nil || player.currentItem?.status == .failed || player.currentItem?.error != nil {
+            lade(ab: spur, zeit: zeit)
+        }
+        player.play()
+    }
 
     public func pause() { pauseGrund = "app"; player.pause() }
 
@@ -620,10 +633,10 @@ public final class Player {
 
     private func fernsteuerung() {
         let c = MPRemoteCommandCenter.shared()
-        _ = c.playCommand.addTarget { [weak self] _ in Task { @MainActor in self?.player.play() }; return .success }
+        _ = c.playCommand.addTarget { [weak self] _ in Task { @MainActor in self?.fortsetzen() }; return .success }
         _ = c.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.fernPause("pause") }; return .success }
         _ = c.togglePlayPauseCommand.addTarget { [weak self] _ in
-            Task { @MainActor in guard let self else { return }; self.spielt ? self.fernPause("umschalten") : self.player.play() }; return .success }
+            Task { @MainActor in guard let self else { return }; self.spielt ? self.fernPause("umschalten") : self.fortsetzen() }; return .success }
         _ = c.nextTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.weiter() }; return .success }
         _ = c.previousTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.zurueck() }; return .success }
         c.skipForwardCommand.preferredIntervals = [30]

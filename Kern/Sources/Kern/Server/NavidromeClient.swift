@@ -6,14 +6,19 @@ public struct NavidromeClient: Sendable {
     public let server: URL
     public let benutzer: String
     let passwort: String
-    /// Fester Salt pro Sitzung, damit Cover-Adressen gleich bleiben und zwischengespeichert werden.
+    /// Fester Salt (bleibt über App-Starts gleich), damit Cover-Adressen gleich bleiben und zwischengespeichert werden.
     let salt: String
 
     public init(server: URL, benutzer: String, passwort: String) {
         self.server = server
         self.benutzer = benutzer
         self.passwort = passwort
-        salt = String(UUID().uuidString.prefix(12))
+        if let alt = UserDefaults.standard.string(forKey: "subsonicSalt") {
+            salt = alt
+        } else {
+            salt = String(UUID().uuidString.prefix(12))
+            UserDefaults.standard.set(salt, forKey: "subsonicSalt")
+        }
     }
 
     /// Token für die Anmeldung: md5(passwort + salt).

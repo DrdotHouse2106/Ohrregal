@@ -132,18 +132,53 @@ struct Cover: View {
     /// Ganzes Bild zeigen statt quadratisch zuschneiden (z. B. YouTube-Vorschaubilder 16:9).
     var ganz = false
 
+    @State private var bild: UIImage?
+
     var body: some View {
-        AsyncImage(url: url ?? client.coverURL(id, groesse: Int(groesse * 2))) { bild in
-            if ganz {
-                bild.resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black)
+        let adresse = url ?? client.coverURL(id, groesse: Int(groesse * 2))
+        Group {
+            if let bild {
+                if ganz {
+                    Image(uiImage: bild).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.black)
+                } else {
+                    Image(uiImage: bild).resizable().scaledToFill()
+                }
             } else {
-                bild.resizable().scaledToFill()
+                Farben.flaeche.overlay(Image(systemName: rund ? "music.mic" : "music.note").foregroundStyle(Farben.textGedaempft))
             }
-        } placeholder: {
-            Farben.flaeche.overlay(Image(systemName: rund ? "music.mic" : "music.note").foregroundStyle(Farben.textGedaempft))
         }
         .frame(width: groesse, height: groesse)
         .clipShape(rund ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 8)))
+        .task(id: adresse) {
+            bild = nil
+            if let adresse, let daten = await Bildlader.geteilt.daten(adresse) { bild = UIImage(data: daten) }
+        }
+    }
+}
+
+/// Lädt Bilder höchstens zu viert gleichzeitig. Navidrome antwortet sonst bei vielen Covern auf einmal
+/// (lange Warteschlange, Startseite) mit 429; dann kurz warten und erneut versuchen.
+actor Bildlader {
+    static let geteilt = Bildlader()
+    private let speicher = NSCache<NSURL, NSData>()
+    private var frei = 4
+    private var wartende: [CheckedContinuation<Void, Never>] = []
+
+    func daten(_ url: URL) async -> Data? {
+        if let d = speicher.object(forKey: url as NSURL) { return d as Data }
+        if frei > 0 { frei -= 1 } else { await withCheckedContinuation { wartende.append($0) } }
+        defer { if wartende.isEmpty { frei += 1 } else { wartende.removeFirst().resume() } }
+        for versuch in 0..<3 {
+            guard !Task.isCancelled, let (daten, antwort) = try? await URLSession.shared.data(from: url) else { return nil }
+            if (antwort as? HTTPURLResponse)?.statusCode == 429 {
+                try? await Task.sleep(for: .seconds(1 << versuch))
+                continue
+            }
+            guard (antwort as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
+            speicher.setObject(daten as NSData, forKey: url as NSURL)
+            return daten
+        }
+        return nil
     }
 }
 

@@ -185,7 +185,7 @@ final class CarPlayDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
             for (i, e) in teil.enumerated() {
                 gruppe.addTask {
                     // Höchstens 8 s je Cover; dann bleibt das Platzhalterbild.
-                    guard let url = e.0, let (daten, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 8)) else { return (i, nil) }
+                    guard let url = e.0, let daten = await Bildlader.geteilt.daten(url) else { return (i, nil) }
                     return (i, UIImage(data: daten))
                 }
             }
