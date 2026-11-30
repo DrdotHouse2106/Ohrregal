@@ -39,7 +39,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.11.0"
+VERSION = "2.11.1"
 
 
 def env(name, standard=None, pflicht=False):
@@ -203,6 +203,13 @@ def db_anlegen():
             """)
         if "hoerspiel" not in spalten:
             v.execute("ALTER TABLE wunsch ADD COLUMN hoerspiel INTEGER")
+        # Bis 2.11.0 sperrte NZBgeek den User-Agent (403, ab 25.11.2026). Dabei verworfene NZBgeek-Treffer
+        # wieder zulassen und gleich neu versuchen. Betrifft nur Wünsche, die seitdem fehlschlugen oder nichts fanden.
+        for z in v.execute("SELECT id, verworfen FROM wunsch WHERE status IN ('fehler','nicht_gefunden') "
+                           "AND aktualisiert >= '2026-11-25' AND verworfen LIKE '%nzbgeek%'").fetchall():
+            alt = json.loads(z["verworfen"])
+            v.execute("UPDATE wunsch SET verworfen=?, naechsterVersuch=? WHERE id=?",
+                      (json.dumps([g for g in alt if "nzbgeek" not in (g or "").lower()]), jetzt().isoformat(), z["id"]))
 
 
 def setze(wid, **werte):
@@ -302,7 +309,9 @@ def benutzer_zu_token(token):
 # ---------------------------------------------------------------- HTTP-Helfer
 
 def hole(url, daten=None, kopf=None, zeit=60, methode=None):
-    anf = urllib.request.Request(url, data=daten, headers=kopf or {}, method=methode)
+    # Eigener User-Agent: NZBgeek (Cloudflare) sperrt „Python-urllib“ mit 403.
+    kopf = {"User-Agent": f"Hoerbuchwunsch/{VERSION} (+https://github.com/DrdotHouse2106/Ohrregal)", **(kopf or {})}
+    anf = urllib.request.Request(url, data=daten, headers=kopf, method=methode)
     with urllib.request.urlopen(anf, timeout=zeit) as a:
         return a.read()
 
