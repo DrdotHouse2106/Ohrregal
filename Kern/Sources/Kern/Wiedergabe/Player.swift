@@ -87,8 +87,11 @@ public final class Player {
             Task { @MainActor in self?.eintragGewechselt() }
         })
         beobachter.append(player.observe(\.timeControlStatus) { [weak self] p, _ in
-            let laeuft = p.timeControlStatus != .paused
-            Task { @MainActor in self?.laeuftGeaendert(laeuft) }
+            let status = p.timeControlStatus
+            Task { @MainActor in
+                self?.laeuftGeaendert(status != .paused)
+                if status == .playing { self?.tonKommt() }
+            }
         })
         // Auch „konnte nicht zu Ende spielen“ zählt als Ende: Bei manchen Dateien (z. B. Pinchflat-m4a) ist die
         // angegebene Länge minimal größer als der Ton, dann bricht iOS Sekundenbruchteile vor Schluss ab.
@@ -108,6 +111,9 @@ public final class Player {
             let grund = info?[AVAudioSessionInterruptionReasonKey] as? UInt
             MainActor.assumeIsolated {
                 if beginn { self?.pauseGrund = "unterbrechung" + (grund.map { ":\($0)" } ?? "") }
+                // Ende der Unterbrechung ins Hörprotokoll: Ohne „weiter“ bleibt die Wiedergabe angehalten.
+                if !beginn, let self { Protokoll.geteilt.merke("unterbrechung-ende", art: self.protokollArt, position: self.zeit,
+                                                              wert: weiter ? "weiter" : "ohne", id: self.hoerbuchId) }
                 self?.unterbrochen(beginn: beginn, weiter: weiter)
             }
         })
@@ -142,6 +148,7 @@ public final class Player {
         istRadio = false
         kapitel = []
         warteschlange = titel
+        wartetSeit = Date()
         spuren = titel.map { (Offline.geteilt.datei(fuerTitel: $0.id) ?? client.streamURL($0.id), 0) }
         player.defaultRate = 1
         lade(ab: start, zeit: 0)
@@ -188,7 +195,9 @@ public final class Player {
 
     private func starte(id: String, titel: String, autor: String, hoerbuch: Hoerbuch? = nil, folge: String? = nil, datum: Date? = nil) async {
         guard let abs = hoerbuchClient else { return }
+        wartetSeit = Date()
         beendeHoerbuch()
+        pauseGrund = "wechsel"
         player.pause()
         // Geladene Podcast-Folgen liegen unter der ID der Folge.
         let offline = Offline.geteilt.hoerbuch(folge ?? id)
@@ -281,10 +290,27 @@ public final class Player {
         fortsetzen()
     }
 
+    /// Art fürs Hörprotokoll.
+    var protokollArt: String { istHoerbuch ? (folgeId != nil ? "podcast" : "hoerbuch") : istRadio ? "radio" : "musik" }
+
+    /// Seit wann auf Ton gewartet wird (Start oder Fortsetzen); dauert es länger als 2 s, steht es im Hörprotokoll.
+    @ObservationIgnored private var wartetSeit: Date?
+
+    private func tonKommt() {
+        guard let seit = wartetSeit else { return }
+        wartetSeit = nil
+        let sekunden = Date().timeIntervalSince(seit)
+        if sekunden >= 2 {
+            Protokoll.geteilt.merke("laden", art: protokollArt, position: zeit, wert: String(format: "%.0f s", sekunden),
+                                    id: istHoerbuch ? (folgeId ?? hoerbuchId) : aktuell?.id, name: anzeige?.titel)
+        }
+    }
+
     private func fortsetzen() {
+        wartetSeit = Date()
         // Nach langer Pause oder Netzwechsel (WLAN → Mobilfunk) kann der Stream abgebrochen sein; dann wartet AVPlayer
-        // ewig. Musik deshalb an derselben Stelle neu laden.
-        if !istHoerbuch, !istRadio, spuren.indices.contains(spur),
+        // ewig. Deshalb an derselben Stelle neu laden.
+        if !istRadio, spuren.indices.contains(spur),
            player.currentItem == nil || player.currentItem?.status == .failed || player.currentItem?.error != nil {
             lade(ab: spur, zeit: zeit)
         }
@@ -301,7 +327,7 @@ public final class Player {
     /// obwohl niemand gedrückt hat; das wird in den ersten 2 Sekunden übergangen.
     private func fernPause(_ art: String) {
         guard Date().timeIntervalSince(gestartetUm) > 2 else {
-            Protokoll.geteilt.merke("pause-uebergangen", art: istHoerbuch ? "hoerbuch" : "musik", position: zeit, wert: art); return
+            Protokoll.geteilt.merke("pause-uebergangen", art: protokollArt, position: zeit, wert: art); return
         }
         pauseGrund = "fern:" + art
         player.pause()
@@ -529,18 +555,19 @@ public final class Player {
     }
 
     private func laeuftGeaendert(_ laeuft: Bool) {
-        if spielt && !laeuft {
+        let amEnde = istHoerbuch && spur == spuren.count - 1 && dauer > 0 && zeit >= dauer - 2
+        if spielt && !laeuft && !amEnde {
             var grund = schlafPause ? "schlaf" : (pauseGrund ?? "unbekannt")
             #if os(iOS)
             grund += " · " + (AVAudioSession.sharedInstance().currentRoute.outputs.first?.portName ?? "")
             #endif
-            Protokoll.geteilt.merke("pause", titel: aktuell, art: istHoerbuch ? "hoerbuch" : "musik", position: zeit,
+            Protokoll.geteilt.merke("pause", titel: aktuell, art: protokollArt, position: zeit,
                                     wert: grund, id: hoerbuchId, name: istHoerbuch ? anzeige?.titel : nil)
         }
         if laeuft && !spielt { gestartetUm = Date(); pauseGrund = nil }
         spielt = laeuft
         // Hält der Player in der letzten Datei knapp vor Schluss an, ist das das Ende (falls keine Meldung kam).
-        if !laeuft, istHoerbuch, !schlafPause, spur == spuren.count - 1, dauer > 0, zeit >= dauer - 2 {
+        if !laeuft, amEnde, !schlafPause {
             hoerbuchZuEnde()
             return
         }
