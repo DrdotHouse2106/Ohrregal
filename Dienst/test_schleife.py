@@ -66,6 +66,16 @@ class Schleife(unittest.TestCase):
         laden.assert_not_called()
         self.assertIn("Downloads in 24 h", self.wunsch()["hinweis"])
 
+    def test_ungueltiges_ereignis_kippt_nicht_den_stapel(self):
+        z = "2026-12-01T08:00:00Z"
+        fehler, weg = h.ereignisse_speichern("ich", [{"uid": "a", "typ": "pause", "zeit": z, "art": "musik"},
+                                                     {"uid": "b", "typ": "pause-uebergangen", "zeit": z, "art": "musik"},
+                                                     "kaputt", {"uid": "c", "typ": "laden", "zeit": z, "art": "podcast"}])
+        self.assertIsNone(fehler)
+        self.assertEqual(weg, 2)
+        with h.db() as v:
+            self.assertEqual(sorted(r[0] for r in v.execute("SELECT uid FROM ereignis")), ["a", "c"])
+
 
 if __name__ == "__main__":
     unittest.main()

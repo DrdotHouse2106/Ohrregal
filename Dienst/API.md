@@ -202,7 +202,7 @@ Lidarr bleibt im Heimnetz, sein Schlüssel bleibt auf dem Server.
 Das Hörprotokoll wird je Benutzer getrennt gespeichert und dient nur dazu, Vorschläge zuzuschneiden. Es liegt in der Datenbank des Dienstes, verlässt das Haus nicht und wird an niemanden weitergegeben. Jeder Benutzer sieht und löscht nur sein eigenes Protokoll.
 
 ### `POST /ereignisse`
-Body: `{"ereignisse": [Ereignis]}`, höchstens 200 pro Aufruf, alte zuerst. Antwort: `204`. Der ganze Body darf höchstens **100 KB** groß sein, das ist die Grenze des Reverse-Proxys. Bei langen Texten also weniger Ereignisse pro Aufruf schicken. Doppelte Ereignisse (gleiche `uid`) werden ignoriert, erneutes Senden ist also gefahrlos. Ist auch nur ein Ereignis ungültig, kommt `400 ungueltig` und es wird nichts gespeichert. Der Text nennt die uid.
+Body: `{"ereignisse": [Ereignis]}`, höchstens 200 pro Aufruf, alte zuerst. Antwort: `204`, oder `200` mit `{"uebersprungen": n}`, wenn ungültige Ereignisse übersprungen wurden. Der ganze Body darf höchstens **100 KB** groß sein, das ist die Grenze des Reverse-Proxys. Bei langen Texten also weniger Ereignisse pro Aufruf schicken. Doppelte Ereignisse (gleiche `uid`) werden ignoriert, erneutes Senden ist also gefahrlos. Ungültige Ereignisse (Typ nicht `[a-z][a-z0-9_]*`, Art nicht musik/hoerbuch/podcast, uid oder Zeit fehlt) werden einzeln übersprungen und im Log vermerkt, die übrigen gespeichert (ab 2.11.3; vorher lehnte ein einziges ungültiges Ereignis den ganzen Stapel mit `400` ab). `400 ungueltig` gibt es nur noch, wenn `ereignisse` keine Liste ist oder mehr als 200 enthält.
 
 Ereignis:
 ```json

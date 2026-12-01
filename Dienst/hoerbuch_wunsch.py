@@ -39,7 +39,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.11.2"
+VERSION = "2.11.3"
 
 
 def env(name, standard=None, pflicht=False):
@@ -1790,17 +1790,19 @@ def zeit_lesen(t):
 
 
 def ereignisse_speichern(name, liste):
+    """Speichert gültige Ereignisse. Ungültige werden einzeln übersprungen (nicht der ganze Stapel abgelehnt).
+    Gibt (Fehlertext oder None, Zahl der übersprungenen) zurück."""
     if not isinstance(liste, list) or len(liste) > 200:
-        return "bis zu 200 Ereignisse als Liste"
-    zeilen, jetzt_ = [], jetzt().isoformat()
+        return "bis zu 200 Ereignisse als Liste", 0
+    zeilen, jetzt_, uebersprungen = [], jetzt().isoformat(), 0
     for e in liste:
-        if not isinstance(e, dict):
-            return "Ereignis muss ein Objekt sein"
-        uid, typ, z = str(e.get("uid") or "")[:80], e.get("typ"), zeit_lesen(e.get("zeit"))
+        uid, typ, z = (str(e.get("uid") or "")[:80], e.get("typ"), zeit_lesen(e.get("zeit"))) if isinstance(e, dict) else ("", None, None)
         # Neue typ-Werte der App werden angenommen, solange sie wie ein Schlüssel aussehen
         if not uid or not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", str(typ or "")) or not z \
                 or e.get("art") not in ("musik", "hoerbuch", "podcast", None):
-            return f"ungültiges Ereignis {uid or '?'}: uid, typ, zeit und art prüfen"
+            uebersprungen += 1
+            log(f"Hörprotokoll {name}: ungültiges Ereignis {uid or '?'} übersprungen (typ {str(typ)[:40]!r})")
+            continue
         d = {}
         for k, w in e.items():
             if k in ("uid", "typ", "zeit", "art") or not re.fullmatch(r"[A-Za-z][A-Za-z0-9]{0,29}", k) or len(d) >= 25:
@@ -1814,7 +1816,7 @@ def ereignisse_speichern(name, liste):
         zeilen.append((name, uid, typ, z.isoformat(), e.get("art"), json.dumps(d, ensure_ascii=False), jetzt_))
     with DB_SPERRE, db() as v:
         v.executemany("INSERT OR IGNORE INTO ereignis VALUES (?,?,?,?,?,?,?)", zeilen)
-    return None
+    return None, uebersprungen
 
 
 def ereignis_json(z):
@@ -2563,10 +2565,10 @@ class Schnittstelle(BaseHTTPRequestHandler):
                 d = self.koerper(grenze=2_000_000)
             except (ValueError, json.JSONDecodeError):
                 return self.fehler(400, "ungueltig", "Kein gültiges JSON-Objekt")
-            fehler = ereignisse_speichern(name, d.get("ereignisse"))
+            fehler, uebersprungen = ereignisse_speichern(name, d.get("ereignisse"))
             if fehler:
                 return self.fehler(400, "ungueltig", fehler)
-            return self.antworte(204)
+            return self.antworte(200, {"uebersprungen": uebersprungen}) if uebersprungen else self.antworte(204)
         if teile[:1] == ["musik"]:
             try:
                 d = self.koerper()
