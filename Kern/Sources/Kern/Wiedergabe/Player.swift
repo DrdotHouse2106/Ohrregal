@@ -112,7 +112,7 @@ public final class Player {
             MainActor.assumeIsolated {
                 if beginn { self?.pauseGrund = "unterbrechung" + (grund.map { ":\($0)" } ?? "") }
                 // Ende der Unterbrechung ins Hörprotokoll: Ohne „weiter“ bleibt die Wiedergabe angehalten.
-                if !beginn, let self { Protokoll.geteilt.merke("unterbrechung-ende", art: self.protokollArt, position: self.zeit,
+                if !beginn, let self { Protokoll.geteilt.merke("unterbrechung_ende", art: self.protokollArt, position: self.zeit,
                                                               wert: weiter ? "weiter" : "ohne", id: self.hoerbuchId) }
                 self?.unterbrochen(beginn: beginn, weiter: weiter)
             }
@@ -291,7 +291,7 @@ public final class Player {
     }
 
     /// Art fürs Hörprotokoll.
-    var protokollArt: String { istHoerbuch ? (folgeId != nil ? "podcast" : "hoerbuch") : istRadio ? "radio" : "musik" }
+    var protokollArt: String { istHoerbuch ? (folgeId != nil ? "podcast" : "hoerbuch") : "musik" }
 
     /// Seit wann auf Ton gewartet wird (Start oder Fortsetzen); dauert es länger als 2 s, steht es im Hörprotokoll.
     @ObservationIgnored private var wartetSeit: Date?
@@ -327,7 +327,7 @@ public final class Player {
     /// obwohl niemand gedrückt hat; das wird in den ersten 2 Sekunden übergangen.
     private func fernPause(_ art: String) {
         guard Date().timeIntervalSince(gestartetUm) > 2 else {
-            Protokoll.geteilt.merke("pause-uebergangen", art: protokollArt, position: zeit, wert: art); return
+            Protokoll.geteilt.merke("pause_uebergangen", art: protokollArt, position: zeit, wert: art); return
         }
         pauseGrund = "fern:" + art
         player.pause()
