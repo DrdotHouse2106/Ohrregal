@@ -201,5 +201,5 @@ Zeigt die passenden Treffer mit Punkten und die Gründe für verworfene Treffer.
 ## Tests
 
 ```sh
-python3 -m unittest test_bewertung.py
+python3 -m unittest test_bewertung.py test_schleife.py
 ```

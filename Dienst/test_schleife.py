@@ -1,0 +1,71 @@
+"""Schleifenschutz und Fehler nach dem Download (Fall 01.12.2026: dasselbe Release 429-mal geladen).
+Aufruf: python3 -m unittest test_schleife.py"""
+import json, os, tempfile, types, unittest
+from unittest import mock
+
+import hoerbuch_wunsch as h
+
+
+class Schleife(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        t = self.tmp.name
+        h.E = types.SimpleNamespace(datenbank=t + "/w.db", bibliothek=t + "/bib", abs_db=None, neuversuch_h=24, apns_schluessel=None,
+                                    apns_key_id=None, apns_team_id=None, apns_topic=None)
+        h.db_anlegen()
+        with h.db() as v:
+            spalten = {z[1]: z for z in v.execute("PRAGMA table_info(wunsch)")}
+            w = {c: ("" if z[3] and z[4] is None else None) for c, z in spalten.items()}
+            w.update(id="w1", titel="Das Nebelschiff", autor="Mara Quell", status="einsortieren", verworfen="[]",
+                     geladenAm="[]", erstellt=h.jetzt().isoformat(), aktualisiert=h.jetzt().isoformat(), versuche=0,
+                     zurueckgezogen=0, guid="g1", release="Rel.1")
+            v.execute(f"INSERT INTO wunsch ({','.join(w)}) VALUES ({','.join('?' * len(w))})", list(w.values()))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def wunsch(self):
+        with h.db() as v:
+            return v.execute("SELECT * FROM wunsch WHERE id='w1'").fetchone()
+
+    def test_einzelne_datei_wird_einsortiert(self):
+        ordner = os.path.join(self.tmp.name, "complete", "Job.1")
+        os.makedirs(ordner)
+        datei = os.path.join(ordner, "01 - Nebelschiff.mp3")
+        open(datei, "wb").write(b"x")
+        h.setze("w1", ziel=datei)
+        h.einsortieren(self.wunsch())
+        w = self.wunsch()
+        self.assertTrue(w["fertigSeit"])
+        self.assertTrue(os.path.exists(os.path.join(w["ziel"], "01 - Nebelschiff.mp3")))
+
+    def test_fehler_nach_download_sperrt_und_wartet(self):
+        h.setze("w1", ziel=os.path.join(self.tmp.name, "gibtsnicht"))
+        h.einsortieren(self.wunsch())
+        w = self.wunsch()
+        self.assertEqual(w["status"], "fehler")
+        self.assertEqual(set(json.loads(w["verworfen"])), {"g1", "Rel.1"})
+        self.assertGreater(w["naechsterVersuch"], (h.jetzt() + h.timedelta(hours=5)).isoformat())
+
+    def test_hoechstens_drei_downloads_und_nie_dasselbe_release(self):
+        treffer = [(60, "", {"guid": "g2", "title": "Rel.2"}), (50, "", {"guid": "g3", "title": "Rel.3"})]
+        h.setze("w1", status="gewuenscht", hoerspiel=0)
+        with mock.patch.object(h, "abs_vorhanden", return_value=None), \
+             mock.patch.object(h, "suche", return_value=(treffer, {}, 2)), \
+             mock.patch.object(h, "nzb_laden", return_value="nzo") as laden:
+            for _ in range(5):
+                h.setze("w1", status="gewuenscht")
+                h.bearbeite_suche(self.wunsch())
+            geladen = [a[0][1][2]["guid"] for a in laden.call_args_list]
+        self.assertEqual(geladen, ["g2", "g3"])   # jedes Release nur einmal, danach keine Treffer mehr
+        h.setze("w1", verworfen="[]", geladenAm=json.dumps([h.jetzt().isoformat()] * 3), status="gewuenscht")
+        with mock.patch.object(h, "abs_vorhanden", return_value=None), \
+             mock.patch.object(h, "suche", return_value=(treffer, {}, 2)), \
+             mock.patch.object(h, "nzb_laden", return_value="nzo") as laden:
+            h.bearbeite_suche(self.wunsch())
+        laden.assert_not_called()
+        self.assertIn("Downloads in 24 h", self.wunsch()["hinweis"])
+
+
+if __name__ == "__main__":
+    unittest.main()

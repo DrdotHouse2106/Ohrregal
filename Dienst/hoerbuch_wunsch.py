@@ -39,7 +39,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.11.1"
+VERSION = "2.11.2"
 
 
 def env(name, standard=None, pflicht=False):
@@ -203,6 +203,8 @@ def db_anlegen():
             """)
         if "hoerspiel" not in spalten:
             v.execute("ALTER TABLE wunsch ADD COLUMN hoerspiel INTEGER")
+        if "geladenAm" not in spalten:  # Zeitpunkte der Downloads, gegen Schleifen
+            v.execute("ALTER TABLE wunsch ADD COLUMN geladenAm TEXT NOT NULL DEFAULT '[]'")
         # Bis 2.11.0 sperrte NZBgeek den User-Agent (403, ab 25.11.2026). Dabei verworfene NZBgeek-Treffer
         # wieder zulassen und gleich neu versuchen. Betrifft nur Wünsche, die seitdem fehlschlugen oder nichts fanden.
         for z in v.execute("SELECT id, verworfen FROM wunsch WHERE status IN ('fehler','nicht_gefunden') "
@@ -553,6 +555,9 @@ def abs_item_zu_pfad(pfad):
 # ---------------------------------------------------------------- Bewertung
 
 UMLAUTE = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "Ä": "ae", "Ö": "oe", "Ü": "ue"})
+# Wörter, die in Release-Namen neben Reihe und Nummer vorkommen dürfen, ohne auf eine andere Reihe zu deuten
+GENERISCH = {"folge", "teil", "band", "episode", "fall", "hoerspiel", "hoerbuch", "audiobook", "german", "deutsch", "de",
+             "ger", "mp3", "flac", "m4b", "aac", "cd", "web", "ungekuerzt", "gekuerzt", "remastered", "box", "vbr", "kbps"}
 FUELLWOERTER = {"der", "die", "das", "und", "ein", "eine", "the", "a", "of", "von", "im", "in", "zu", "an"}
 
 
@@ -592,6 +597,13 @@ def bewerte(r, w):
     reihe_ok = bool(rw and teil and all(x in nw for x in rw) and teil.lstrip("0") in zahlen)
     if not titel_ok and not reihe_ok:
         return None, "Titel passt nicht"
+    if not titel_ok:
+        # Nur Reihe + Nummer: Weitere Wörter deuten auf eine Unterreihe („Kurzgeschichten 11“). Das letzte Wort
+        # ist meist die Release-Gruppe und zählt nicht.
+        rest = [x for x in name.split()[:-1] if x not in rw and x not in GENERISCH and x not in FUELLWOERTER
+                and not x.isdigit() and x not in tw and len(x) >= 4]
+        if rest:
+            return None, f"andere Reihe oder Folge ({rest[0]})"
     na = nachname(w["autor"])
     autor_da = na and na in nw
     punkte = 50 if autor_da else (40 if reihe_ok else 0)
@@ -751,7 +763,7 @@ def bearbeite_suche(w):
         return
     treffer, gruende, anzahl = suche(w)
     verworfen = set(json.loads(w["verworfen"]))
-    treffer = [t for t in treffer if t[2].get("guid") not in verworfen]
+    treffer = [t for t in treffer if t[2].get("guid") not in verworfen and t[2].get("title") not in verworfen]
     versuche = w["versuche"] + 1
     if not treffer:
         if anzahl == 0:
@@ -765,13 +777,20 @@ def bearbeite_suche(w):
         if w["status"] == "gewuenscht" and w["versuche"] == 0 and not w["ausReihe"]:
             melden(w, "nicht_gefunden")  # nur beim ersten Mal, nicht für jeden Teil einer Reihe
         return
+    geladen = [t for t in json.loads(w["geladenAm"] or "[]") if jetzt() - datetime.fromisoformat(t) < timedelta(hours=24)]
+    if len(geladen) >= MAX_DOWNLOADS_TAG:
+        setze(wid, status="fehler", hinweis=f"Schon {len(geladen)} Downloads in 24 h, Pause", versuche=versuche,
+              naechsterVersuch=(datetime.fromisoformat(geladen[0]) + timedelta(hours=24)).isoformat())
+        log(f"{wid}: Schleifenschutz, {len(geladen)} Downloads in 24 h")
+        return
     bester = treffer[0]
+    # Jedes Release nur einmal: Es kommt schon beim Start auf „verworfen“ (GUID und Name).
+    verworfen |= {x for x in (bester[2].get("guid"), bester[2].get("title")) if x}
+    setze(wid, verworfen=json.dumps(sorted(verworfen)), geladenAm=json.dumps(geladen + [jetzt().isoformat()]))
     try:
         nzo = nzb_laden(w, bester)
     except Exception as f:
-        verworfen.add(bester[2].get("guid"))
-        setze(wid, status="fehler", hinweis=f"Download ließ sich nicht starten: {f}"[:300],
-              versuche=versuche, verworfen=json.dumps(sorted(verworfen)),
+        setze(wid, status="fehler", hinweis=f"Download ließ sich nicht starten: {f}"[:300], versuche=versuche,
               naechsterVersuch=(jetzt() + timedelta(hours=1)).isoformat())
         log(f"{wid}: Fehler beim Starten:", f)
         return
@@ -803,13 +822,19 @@ def bearbeite_download(w, queue, hist):
         setze(wid, status="einsortieren", ziel=sab_pfad(h.get("storage", "")), fortschritt=100)
         return
     if h.get("status") == "Failed":
-        verworfen = set(json.loads(w["verworfen"]))
-        verworfen.add(w["guid"])
-        setze(wid, status="fehler", hinweis=f"Download fehlgeschlagen: {h.get('fail_message', '')}"[:300],
-              verworfen=json.dumps(sorted(x for x in verworfen if x)), nzo=None,
-              naechsterVersuch=jetzt().isoformat())
-        log(f"{wid}: Download fehlgeschlagen")
+        fehlschlag(w, f"Download fehlgeschlagen: {h.get('fail_message', '')}", stunden=1)
 
+
+def fehlschlag(w, hinweis, stunden=None):
+    """Fehler nach einem Download: Release sperren und frühestens nach einer Pause neu suchen (nie sofort)."""
+    verworfen = set(json.loads(w["verworfen"])) | {x for x in (w["guid"], w["release"]) if x}
+    setze(w["id"], status="fehler", hinweis=hinweis[:300], verworfen=json.dumps(sorted(verworfen)), nzo=None,
+          naechsterVersuch=(jetzt() + timedelta(hours=stunden or FEHLER_PAUSE_H)).isoformat())
+    log(f"{w['id']}: {hinweis}")
+
+
+FEHLER_PAUSE_H = 6       # nach einem Fehler nach dem Download frühestens so viele Stunden später neu suchen
+MAX_DOWNLOADS_TAG = 3    # Schleifenschutz: höchstens so viele Downloads je Wunsch in 24 h
 
 AUDIO = {".mp3", ".m4b", ".m4a", ".flac", ".ogg", ".opus", ".aac", ".wma", ".wav"}
 BEILAGEN = {".jpg", ".jpeg", ".png", ".webp", ".pdf", ".epub", ".cue"}
@@ -819,21 +844,19 @@ def einsortieren(w):
     wid, quelle = w["id"], w["ziel"]
     if w["fertigSeit"]:
         return pruefe_abs(w)
-    if not quelle or not os.path.isdir(quelle):
-        setze(wid, status="fehler", hinweis="Fertiger Download nicht gefunden", nzo=None,
-              naechsterVersuch=jetzt().isoformat())
-        return
+    if not quelle or not os.path.exists(quelle):
+        return fehlschlag(w, "Fertiger Download nicht gefunden")
+    # Release mit nur einer Datei: SABnzbd meldet in „storage“ die Datei, nicht den Ordner
+    datei = quelle if os.path.isfile(quelle) else None
     dateien = []
-    for wurzel, _, namen in os.walk(quelle):
+    for wurzel, _, namen in ([(os.path.dirname(datei), None, [os.path.basename(datei)])] if datei else os.walk(quelle)):
         for n in namen:
             endung = os.path.splitext(n)[1].lower()
             if endung in AUDIO or endung in BEILAGEN:
                 if "sample" not in norm(n).split():
                     dateien.append(os.path.join(wurzel, n))
     if not any(os.path.splitext(d)[1].lower() in AUDIO for d in dateien):
-        setze(wid, status="fehler", hinweis="Im Download sind keine Audiodateien", nzo=None,
-              naechsterVersuch=jetzt().isoformat())
-        return
+        return fehlschlag(w, "Im Download sind keine Audiodateien")
     ziel = zielordner(w)
     basis, n = ziel, 2
     while os.path.exists(ziel):
@@ -853,7 +876,8 @@ def einsortieren(w):
     os.makedirs(os.path.dirname(ziel), mode=0o2775, exist_ok=True)
     os.rename(arbeit, ziel)
     # Rest des Downloads (nfo, par2 …) liegt im Download-Ordner, nicht in der Bibliothek
-    shutil.rmtree(quelle, ignore_errors=True)
+    if not datei:
+        shutil.rmtree(quelle, ignore_errors=True)
     setze(wid, ziel=ziel, fertigSeit=jetzt().isoformat())
     log(f"{wid}: einsortiert")
 
@@ -909,8 +933,8 @@ def arbeite_einmal():
             try:
                 einsortieren(w)
             except Exception as f:
-                setze(w["id"], hinweis=f"Einsortieren fehlgeschlagen: {f}"[:300])
                 log(f"{w['id']}: Einsortieren fehlgeschlagen:", traceback.format_exc())
+                fehlschlag(w, f"Einsortieren fehlgeschlagen: {f}")
     with db() as v:
         aktiv = v.execute("SELECT count(*) FROM wunsch WHERE status IN ('laedt','einsortieren') "
                           "AND zurueckgezogen=0").fetchone()[0]

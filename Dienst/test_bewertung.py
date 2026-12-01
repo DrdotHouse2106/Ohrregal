@@ -74,6 +74,14 @@ class Hoerspiel(unittest.TestCase):
         self.assertIsNotNone(flac)
         self.assertGreater(mp3, flac)
 
+    def test_unterreihe_ist_nicht_die_folge(self):
+        """Reihe + Nummer allein reicht nicht, wenn der Name auf eine Unterreihe deutet (Fall 01.12.2026)."""
+        w = {**self.W, "autor": "N.N."}
+        p, grund = h.bewerte(r("Die.vier.Fragezeichen.Kurzgeschichten.-.42.-.Mondgruppe", mb=70), w)
+        self.assertIsNone(p)
+        self.assertIn("kurzgeschichten", grund)
+        self.assertIsNotNone(h.bewerte(r("Die.vier.Fragezeichen.Folge.042.Hoerspiel-Mondgruppe", mb=70), w)[0])
+
     def test_fragezeichen_werden_wort(self):
         self.assertEqual(h.norm("Die vier ???"), "die vier fragezeichen")
 
