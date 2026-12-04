@@ -13,7 +13,11 @@ struct OhrwurmView: View {
 
     var body: some View {
         List {
-            Section { Suchfeld(prompt: "Künstler suchen", text: $text, laeuft: sucht) { Task { await suchen() } } }
+            Section {
+                Suchfeld(prompt: "Künstler suchen", text: $text, laeuft: sucht) { Task { await suchen() } }
+            } footer: {
+                Text("Künstler antippen: Dort siehst du, was schon da ist und was fehlt, und kannst einzelne Lieder, ganze Alben oder alles Fehlende wünschen.")
+            }
             if let fehler { Section { Text(fehler).foregroundStyle(.red) } }
             if let treffer {
                 Section("Treffer") {
@@ -56,7 +60,7 @@ struct OhrwurmView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Farben.hintergrund)
-        .navigationTitle("Ohrwurm")
+        .navigationTitle("Musik wünschen")
         .task {
             if treffer == nil && !text.isEmpty { await suchen() }
             await laden()
@@ -93,6 +97,7 @@ struct OhrwurmKuenstlerView: View {
     @State private var seite: Ohrwurm.Kuenstler?
     @State private var fehler: String?
     @State private var meldung: String?
+    @State private var bestaetigung: String?
     @State private var alleFragen = false
 
     var body: some View {
@@ -127,6 +132,7 @@ struct OhrwurmKuenstlerView: View {
         .scrollContentBackground(.hidden)
         .background(Farben.hintergrund)
         .navigationTitle(name)
+        .bestaetigung($bestaetigung)
         .task { if seite == nil { await laden() } }
         .refreshable { await laden() }
         .confirmationDialog("Alle Lieder von \(name) wünschen, die noch fehlen?", isPresented: $alleFragen, titleVisibility: .visible) {
@@ -170,7 +176,13 @@ struct OhrwurmKuenstlerView: View {
 
     private func folgen(an: Bool, automatisch: Bool = false) async {
         guard let dienst = sitzung.musikwunsch else { return }
-        do { try await dienst.ohrwurmFolgen(id, an: an, automatisch: automatisch); await laden() } catch { fehler = error.deutsch }
+        do {
+            try await dienst.ohrwurmFolgen(id, an: an, automatisch: automatisch)
+            bestaetigung = !an ? "Du folgst \(name) nicht mehr."
+                : automatisch ? "Du folgst \(name). Neue Alben und Singles werden automatisch gewünscht."
+                : "Du folgst \(name). Neues siehst du unter „Musik wünschen“ → „Neu erschienen“."
+            await laden()
+        } catch { fehler = error.deutsch }
     }
 
     private func wuenschen(_ art: String, _ appleId: String) async {
@@ -179,6 +191,7 @@ struct OhrwurmKuenstlerView: View {
         do {
             let n = try await dienst.ohrwurmWuenschen(art, appleId)
             meldung = n == 0 ? "Nichts Neues zu wünschen." : "\(n) Lieder gewünscht."
+            bestaetigung = n == 0 ? "Nichts Neues zu wünschen: alles ist schon da oder schon gewünscht." : "\(n) Lieder gewünscht. Ohrwurm sucht sie jetzt. Den Stand siehst du unter „Musik wünschen“ → „Meine Wünsche“."
             await laden()
         } catch { meldung = error.deutsch }
     }
@@ -189,6 +202,7 @@ struct OhrwurmAlbumView: View {
     @Environment(Sitzung.self) private var sitzung
     @State var album: Ohrwurm.Veroeffentlichung
     @State private var meldung: String?
+    @State private var bestaetigung: String?
 
     var body: some View {
         List {
@@ -227,6 +241,7 @@ struct OhrwurmAlbumView: View {
         .scrollContentBackground(.hidden)
         .background(Farben.hintergrund)
         .navigationTitle(album.name)
+        .bestaetigung($bestaetigung)
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -235,6 +250,8 @@ struct OhrwurmAlbumView: View {
         do {
             let n = try await dienst.ohrwurmWuenschen(art, appleId)
             meldung = n == 0 ? "Nichts Neues zu wünschen." : "\(n) Lieder gewünscht."
+            bestaetigung = n == 0 ? "Nichts Neues zu wünschen: alles ist schon da oder schon gewünscht."
+                : (n == 1 ? "Lied gewünscht. " : "\(n) Lieder gewünscht. ") + "Ohrwurm sucht sie jetzt. Den Stand siehst du unter „Musik wünschen“ → „Meine Wünsche“."
             // Stand direkt anzeigen, ohne die ganze Künstlerseite neu zu laden
             if var lieder = album.lieder {
                 for i in lieder.indices where !lieder[i].vorhanden && lieder[i].andereFassung != true && lieder[i].wunsch == nil

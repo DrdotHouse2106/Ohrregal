@@ -15,7 +15,7 @@ struct SucheView: View {
                 // Nichts gefunden? Direkt in Ohrwurm (sonst bei Lidarr) weitersuchen und wünschen.
                 if text.count >= 2 && sitzung.dienstDa && (sitzung.ohrwurmDa || sitzung.lidarrDa) {
                     NavigationLink(value: sitzung.ohrwurmDa ? Ziel.ohrwurm(text) : Ziel.musikwuensche(text)) {
-                        Label("„\(text)“ \(sitzung.ohrwurmDa ? "in Ohrwurm" : "bei Lidarr") suchen und wünschen", systemImage: "sparkles")
+                        Label("„\(text)“ fehlt? \(sitzung.ohrwurmDa ? "Musik wünschen" : "Bei Lidarr wünschen")", systemImage: "sparkles")
                             .frame(maxWidth: .infinity).padding(.vertical, 10)
                     }
                     .buttonStyle(.bordered)

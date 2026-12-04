@@ -122,6 +122,15 @@ struct Suchfeld: View {
     }
 }
 
+extension View {
+    /// Kurze Bestätigung nach einer Aktion (z. B. „3 Lieder gewünscht“), damit klar ist, dass sie angekommen ist.
+    func bestaetigung(_ text: Binding<String?>) -> some View {
+        alert(text.wrappedValue ?? "", isPresented: Binding(get: { text.wrappedValue != nil }, set: { if !$0 { text.wrappedValue = nil } })) {
+            Button("OK", role: .cancel) {}
+        }
+    }
+}
+
 struct Cover: View {
     @Environment(\.client) private var client
     var id: String?
