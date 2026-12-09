@@ -212,6 +212,12 @@ struct Hauptansicht: View {
         .sheet(isPresented: Binding(get: { sitzung.playlistFuer != nil }, set: { if !$0 { sitzung.playlistFuer = nil } })) {
             PlaylistAuswahl(titel: sitzung.playlistFuer ?? [])
         }
+        // Fehler beim Starten oder Abspielen überall zeigen (Start, Podcasts, Push); im großen Player steht er dort selbst.
+        .alert("Wiedergabe", isPresented: Binding(get: { player.fehler != nil && !playerOffen }, set: { if !$0 { player.fehler = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(player.fehler ?? "")
+        }
         .onChange(of: sitzung.sprung) { springen() }
         .onChange(of: phase) { if phase == .background { Task { await Protokoll.geteilt.abschicken() } } }
         .onAppear { springen() }

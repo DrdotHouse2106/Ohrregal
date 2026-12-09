@@ -31,11 +31,13 @@ struct FernseherKnopf: View {
 
     private func abspielen(_ g: Fernseher.Geraet) async {
         guard let auftrag = player.uebergabe else { meldung = "Gerade läuft nichts."; return }
-        await player.abgeben()
         do {
+            try await player.abgeben()
             try await tv.sende(g, "/spielen", json: auftrag)
+            // Erst jetzt gehört die Wiedergabe dem Fernseher; bis hierhin bleibt die Hörbuch-Sitzung am iPhone offen.
+            player.abgegeben()
         } catch {
-            meldung = error.deutsch
+            meldung = "Die Übergabe hat nicht geklappt: \(error.deutsch) Am iPhone geht es an derselben Stelle weiter."
         }
     }
 }

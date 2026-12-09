@@ -329,6 +329,23 @@ public final class AudiobookshelfClient {
         guard (200..<300).contains(code) else { throw Self.fehler(daten, code) }
     }
 
+    /// Hörstände aller angefangenen und gehörten Einträge; Schlüssel ist die Folge, sonst das Hörbuch.
+    public func hoerstaende() async throws -> [String: Hoerstand] {
+        struct Ich: Decodable { let mediaProgress: [Hoerstand]? }
+        let ich: Ich = try await hole("/api/me")
+        var werte: [String: Hoerstand] = [:]
+        for s in ich.mediaProgress ?? [] { werte[s.episodeId ?? s.libraryItemId] = s }
+        return werte
+    }
+
+    /// Hörstand eines Eintrags; nil, wenn Audiobookshelf noch keinen kennt.
+    public func hoerstand(_ id: String, folge: String? = nil) async throws -> Hoerstand? {
+        let (daten, code) = try await sende("/api/me/progress/\(id)" + (folge.map { "/\($0)" } ?? ""))
+        if code == 404 { return nil }
+        guard (200..<300).contains(code) else { throw Self.fehler(daten, code) }
+        return try JSONDecoder().decode(Hoerstand.self, from: daten)
+    }
+
     /// `stand` (updatedAt) macht die Adresse neu, wenn sich das Cover ändert; sonst zeigt iOS das alte aus dem Zwischenspeicher.
     public func coverURL(_ id: String, stand: Double? = nil) -> URL? {
         token.map { adresse("/api/items/\(id)/cover?token=\($0)" + (stand.map { "&ts=\(Int($0))" } ?? "")) }
@@ -346,9 +363,12 @@ public final class AudiobookshelfClient {
     }
 
     /// Meldet die Hörposition; mit `schliessen` endet die Sitzung.
+    /// Wirft `SitzungUnbekannt`, wenn Audiobookshelf die Sitzung nicht mehr kennt (404), und bei jedem anderen Fehlerstatus.
     public func synchronisiere(_ sitzung: String, zeit: Double, gehoert: Double, dauer: Double, schliessen: Bool) async throws {
-        _ = try await sende("/api/session/\(sitzung)/\(schliessen ? "close" : "sync")", methode: "POST",
-                            json: ["currentTime": zeit, "timeListened": gehoert, "duration": dauer])
+        let (daten, code) = try await sende("/api/session/\(sitzung)/\(schliessen ? "close" : "sync")", methode: "POST",
+                                            json: ["currentTime": zeit, "timeListened": gehoert, "duration": dauer])
+        if code == 404 { throw SitzungUnbekannt() }
+        guard (200..<300).contains(code) else { throw Self.fehler(daten, code) }
     }
 
     public func dateiURL(_ pfad: String) async throws -> URL {

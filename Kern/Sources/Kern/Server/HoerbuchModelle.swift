@@ -72,6 +72,31 @@ public struct Kapitel: Codable, Hashable, Sendable {
     public let title: String
 }
 
+/// Audiobookshelf kennt die Hörsitzung nicht (mehr), z. B. nach einem Neustart des Servers.
+public struct SitzungUnbekannt: LocalizedError, Sendable {
+    public init() {}
+    public var errorDescription: String? { "Audiobookshelf kennt die Hörsitzung nicht mehr." }
+}
+
+/// Hörstand aus Audiobookshelf (`mediaProgress`): für Fortschrittsbalken, Restzeit und den Zeitvergleich beim Nachtragen.
+public struct Hoerstand: Decodable, Hashable, Sendable {
+    public let libraryItemId: String
+    public let episodeId: String?
+    public let currentTime: Double?
+    public let duration: Double?
+    public let progress: Double?
+    public let isFinished: Bool?
+    /// Zuletzt geändert (ms seit 1970).
+    public let lastUpdate: Double?
+
+    public var zeit: Double { currentTime ?? 0 }
+    /// 0…1; fertig gehört = 1.
+    public var anteil: Double { isFinished == true ? 1 : min(max(progress ?? 0, 0), 1) }
+    public var geaendert: Date? { lastUpdate.map { Date(timeIntervalSince1970: $0 / 1000) } }
+    /// Sekunden bis zum Schluss (Buchzeit, ohne Tempo).
+    public var rest: Double { max((duration ?? 0) - zeit, 0) }
+}
+
 /// Antwort von `POST /api/items/{id}/play`.
 public struct HoerbuchSitzung: Decodable, Sendable {
     public let id: String

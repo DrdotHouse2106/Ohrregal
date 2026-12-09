@@ -48,9 +48,23 @@ final class CarPlayDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         steuerung.presentTemplate(frage, animated: true, completion: nil)
     }
 
+    /// Fehler beim Starten oder Abspielen auch im Auto zeigen.
+    private var gezeigterFehler: String?
+
+    @MainActor private func fehlerZeigen(_ text: String) {
+        guard gezeigterFehler != text, let steuerung, steuerung.presentedTemplate == nil else { return }
+        gezeigterFehler = text
+        let ok = CPAlertAction(title: "OK", style: .cancel) { [weak self] _ in
+            geteilterPlayer.fehler = nil
+            self?.steuerung?.dismissTemplate(animated: true, completion: nil)
+        }
+        steuerung.presentTemplate(CPAlertTemplate(titleVariants: [text, "Wiedergabe fehlgeschlagen"], actions: [ok]), animated: true, completion: nil)
+    }
+
     @MainActor private func knoepfeSetzen() {
         let player = geteilterPlayer
         if let n = player.schlafFrage { schlafFrageZeigen(n) }
+        if let fehler = player.fehler { fehlerZeigen(fehler) } else { gezeigterFehler = nil }
         if player.istHoerbuch {
             let tempo = CPNowPlayingPlaybackRateButton { _ in
                 Task { @MainActor in

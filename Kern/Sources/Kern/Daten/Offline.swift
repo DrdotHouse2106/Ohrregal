@@ -14,11 +14,24 @@ public struct OfflineHoerbuch: Codable, Identifiable, Sendable {
     public var positionOffen = false
     /// Bei Podcast-Folgen die ID des Podcasts; `id` ist dann die Folge.
     public var podcast: String?
+    /// Wann die Stelle zuletzt gemerkt wurde (für den Vergleich mit dem Stand des Servers beim Nachtragen).
+    public var positionUm: Date?
 
     public struct Datei: Codable, Sendable {
         public let name: String
         public let start: Double
     }
+}
+
+/// Hörstelle eines nur gestreamten Hörbuchs, die Audiobookshelf noch nicht kennt (Meldung gescheitert).
+public struct OffeneStelle: Codable, Sendable {
+    /// Hörbuch bzw. Folge.
+    public let id: String
+    /// Bei Podcast-Folgen die ID des Podcasts.
+    public let podcast: String?
+    public var position: Double
+    public let dauer: Double
+    public var um: Date
 }
 
 /// Downloads aufs iPhone: Musiktitel und Hörbücher. Läuft im Hintergrund weiter, auf Wunsch nur im WLAN.
@@ -48,6 +61,8 @@ public final class Offline {
     }()
 
     private var wartendeTitel: [String: Titel] = [:]
+    /// Noch nicht gemeldete Stellen gestreamter Hörbücher (Schlüssel: Hörbuch bzw. Folge).
+    private var stellen: [String: OffeneStelle] = [:]
     @ObservationIgnored private var sitzung: URLSession!
     @ObservationIgnored private let helfer = Helfer()
 
@@ -60,6 +75,7 @@ public final class Offline {
             hoerbuecher = index.hoerbuecher
             titel = index.titel
             wartendeTitel = Dictionary(index.wartend.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            stellen = Dictionary((index.stellen ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         }
         let konfiguration = URLSessionConfiguration.background(withIdentifier: (Bundle.main.bundleIdentifier ?? "Ohrregal") + ".offline")
         konfiguration.sessionSendsLaunchEvents = true
@@ -72,10 +88,11 @@ public final class Offline {
         var hoerbuecher: [OfflineHoerbuch]
         var titel: [Titel]
         var wartend: [Titel]
+        var stellen: [OffeneStelle]?
     }
 
     private func speichern() {
-        let index = Index(hoerbuecher: hoerbuecher, titel: titel, wartend: Array(wartendeTitel.values))
+        let index = Index(hoerbuecher: hoerbuecher, titel: titel, wartend: Array(wartendeTitel.values), stellen: Array(stellen.values))
         try? JSONEncoder().encode(index).write(to: Self.ordner.appending(path: "index.json"), options: .atomic)
     }
 
@@ -214,6 +231,7 @@ public final class Offline {
         hoerbuecher = []
         titel = []
         wartendeTitel = [:]
+        stellen = [:]
         fortschritt = [:]
         speichern()
     }
@@ -224,28 +242,68 @@ public final class Offline {
 
     // MARK: Hörposition offline
 
-    /// Merkt die Stelle eines geladenen Hörbuchs; `offen` heißt: noch nicht an Audiobookshelf gemeldet.
-    public func merke(position: Double, hoerbuch id: String, offen: Bool) {
-        guard let i = hoerbuecher.firstIndex(where: { $0.id == id }) else { return }
-        hoerbuecher[i].position = position
-        hoerbuecher[i].positionOffen = hoerbuecher[i].positionOffen || offen
+    /// Merkt die Stelle eines Hörbuchs; `offen` heißt: noch nicht an Audiobookshelf gemeldet.
+    /// Geladene Hörbücher merken sich die Stelle immer, nur gestreamte nur, solange sie offen ist.
+    public func merke(position: Double, hoerbuch id: String, offen: Bool, podcast: String? = nil, dauer: Double = 0) {
+        if let i = hoerbuecher.firstIndex(where: { $0.id == id }) {
+            hoerbuecher[i].position = position
+            hoerbuecher[i].positionOffen = hoerbuecher[i].positionOffen || offen
+            hoerbuecher[i].positionUm = Date()
+        } else if offen {
+            stellen[id] = OffeneStelle(id: id, podcast: podcast, position: position, dauer: dauer, um: Date())
+        } else {
+            return
+        }
         speichern()
     }
 
-    /// Meldet offline gehörte Stellen an Audiobookshelf nach.
-    public func nachtragen(_ abs: AudiobookshelfClient) async {
-        for h in hoerbuecher where h.positionOffen {
+    /// Audiobookshelf hat genau diese Stelle angenommen: Sie gilt nicht mehr als offen.
+    public func gemeldet(position: Double, hoerbuch id: String) {
+        if let i = hoerbuecher.firstIndex(where: { $0.id == id }), hoerbuecher[i].positionOffen, hoerbuecher[i].position == position {
+            hoerbuecher[i].positionOffen = false
+        } else if stellen[id]?.position == position {
+            stellen[id] = nil
+        } else {
+            return
+        }
+        speichern()
+    }
+
+    /// Ob eine lokal gemerkte Stelle nachgetragen wird: nur, wenn sie neuer ist als der Stand des Servers.
+    /// Sonst hat inzwischen ein anderes Gerät (z. B. der Fernseher) weitergehört, und dessen Stelle gilt.
+    /// Ohne lokale Uhrzeit (gemerkt vor diesem Vergleich) gewinnt die weiter hinten liegende Stelle.
+    public nonisolated static func nachtragenNoetig(lokal: Date?, server: Date?, lokaleStelle: Double, serverStelle: Double) -> Bool {
+        guard let server else { return true }
+        guard let lokal else { return lokaleStelle > serverStelle }
+        return lokal > server
+    }
+
+    /// Meldet offen gebliebene Stellen an Audiobookshelf nach; mit `nur` allein die eines Hörbuchs bzw. einer Folge.
+    public func nachtragen(_ abs: AudiobookshelfClient, nur: String? = nil) async {
+        var offen = hoerbuecher.filter(\.positionOffen).map {
+            OffeneStelle(id: $0.id, podcast: $0.podcast, position: $0.position, dauer: $0.dauer, um: $0.positionUm ?? .distantPast)
+        } + stellen.values
+        if let nur { offen = offen.filter { $0.id == nur } }
+        guard !offen.isEmpty else { return }
+        for o in offen {
             // Podcast-Folgen: Fortschritt gehört zum Podcast und zur Folge.
-            let gemeldet: Void?
-            if let podcast = h.podcast {
-                gemeldet = try? await abs.fortschrittMelden(podcast, folge: h.id, zeit: h.position, dauer: h.dauer)
-            } else {
-                gemeldet = try? await abs.fortschrittMelden(h.id, zeit: h.position, dauer: h.dauer)
+            let eintrag = o.podcast ?? o.id, folge = o.podcast != nil ? o.id : nil
+            do {
+                let server = try await abs.hoerstand(eintrag, folge: folge)
+                if Self.nachtragenNoetig(lokal: o.um == .distantPast ? nil : o.um, server: server?.geaendert,
+                                         lokaleStelle: o.position, serverStelle: server?.zeit ?? 0) {
+                    try await abs.fortschrittMelden(eintrag, folge: folge, zeit: o.position, dauer: o.dauer)
+                } else if let server, let i = hoerbuecher.firstIndex(where: { $0.id == o.id }), hoerbuecher[i].position == o.position {
+                    // Der Server ist weiter: Dessen Stelle gilt jetzt auch für die geladene Fassung.
+                    hoerbuecher[i].position = server.zeit
+                    hoerbuecher[i].positionUm = server.geaendert
+                    hoerbuecher[i].positionOffen = false
+                }
+            } catch {
+                // Server nicht erreichbar: Die Stelle bleibt offen.
+                continue
             }
-            if gemeldet != nil,
-               let i = hoerbuecher.firstIndex(where: { $0.id == h.id }) {
-                hoerbuecher[i].positionOffen = false
-            }
+            gemeldet(position: o.position, hoerbuch: o.id)
         }
         speichern()
     }

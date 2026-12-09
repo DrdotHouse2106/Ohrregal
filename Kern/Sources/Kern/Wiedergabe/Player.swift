@@ -93,15 +93,19 @@ public final class Player {
                 if status == .playing { self?.tonKommt() }
             }
         })
-        // Auch „konnte nicht zu Ende spielen“ zählt als Ende: Bei manchen Dateien (z. B. Pinchflat-m4a) ist die
-        // angegebene Länge minimal größer als der Ton, dann bricht iOS Sekundenbruchteile vor Schluss ab.
-        for name in [AVPlayerItem.didPlayToEndTimeNotification, AVPlayerItem.failedToPlayToEndTimeNotification] {
-            beobachter.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] meldung in
-                guard let eintrag = meldung.object as? AVPlayerItem else { return }
-                let schluessel = ObjectIdentifier(eintrag)
-                Task { @MainActor in self?.gehoert(schluessel) }
-            })
-        }
+        beobachter.append(NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] meldung in
+            guard let eintrag = meldung.object as? AVPlayerItem else { return }
+            let schluessel = ObjectIdentifier(eintrag)
+            Task { @MainActor in self?.gehoert(schluessel) }
+        })
+        // „Konnte nicht zu Ende spielen“ zählt nur nahe am Schluss als Ende: Bei manchen Dateien (z. B. Pinchflat-m4a) ist die
+        // angegebene Länge minimal größer als der Ton. Mitten in der Datei ist es ein Netzabbruch, dann wird neu geladen.
+        beobachter.append(NotificationCenter.default.addObserver(forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] meldung in
+            guard let eintrag = meldung.object as? AVPlayerItem else { return }
+            let schluessel = ObjectIdentifier(eintrag)
+            let sekunden = eintrag.currentTime().seconds
+            Task { @MainActor in self?.abgebrochen(schluessel, bei: sekunden.isFinite ? sekunden : 0) }
+        })
         #if os(iOS)
         // Anruf, Siri oder Navigationsansage: danach weiterspielen wie Apple Music.
         beobachter.append(NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] meldung in
@@ -133,14 +137,19 @@ public final class Player {
             liefVorUnterbrechung = spielt || player.rate > 0
         } else if liefVorUnterbrechung && weiter {
             liefVorUnterbrechung = false
-            player.play()
+            fortsetzen()
         }
     }
 
     // MARK: Starten
 
+    /// Laufnummer der Starts: Jeder Start zählt hoch; ein älterer, der noch auf den Server wartet, gibt dann auf.
+    /// Sonst öffnen zwei schnelle Tipps zwei Sitzungen.
+    @ObservationIgnored private var lauf = 0
+
     public func spiele(_ titel: [Titel], ab start: Int = 0, quelle: String? = nil) {
         guard let client, !titel.isEmpty else { return }
+        lauf += 1
         folgenListe = []
         self.quelle = quelle
         beendeHoerbuch()
@@ -159,6 +168,7 @@ public final class Player {
     /// Internetradio: ein endloser Stream ohne Warteschlange.
     public func spiele(sender: Sender) {
         guard let url = URL(string: sender.streamUrl) else { return }
+        lauf += 1
         beendeHoerbuch()
         istHoerbuch = false
         istRadio = true
@@ -193,15 +203,23 @@ public final class Player {
         await starte(id: podcast, titel: h.titel, autor: h.autor, folge: h.id)
     }
 
-    private func starte(id: String, titel: String, autor: String, hoerbuch: Hoerbuch? = nil, folge: String? = nil, datum: Date? = nil) async {
+    /// `ab`: feste Stelle statt der von Audiobookshelf (z. B. beim Zurückholen vom Fernseher).
+    private func starte(id: String, titel: String, autor: String, hoerbuch: Hoerbuch? = nil, folge: String? = nil, datum: Date? = nil,
+                        ab stelle: Double? = nil) async {
         guard let abs = hoerbuchClient else { return }
+        lauf += 1
+        let nummer = lauf
+        fehler = nil
         wartetSeit = Date()
         beendeHoerbuch()
         pauseGrund = "wechsel"
         player.pause()
+        bildOffen = nil
         // Geladene Podcast-Folgen liegen unter der ID der Folge.
         let offline = Offline.geteilt.hoerbuch(folge ?? id)
-        if offline != nil { await Offline.geteilt.nachtragen(abs) }
+        // Offen gebliebene Stelle dieses Hörbuchs zuerst melden, damit die Sitzung an der richtigen Stelle beginnt.
+        await Offline.geteilt.nachtragen(abs, nur: folge ?? id)
+        guard nummer == lauf else { return }
         do {
             // Sitzung beim Server: für Fortschritt und Statistik. Ohne Verbindung geht es mit der Datei weiter.
             var neu: HoerbuchSitzung?
@@ -213,6 +231,11 @@ public final class Player {
                 for s in neu.audioTracks.sorted(by: { $0.startOffset < $1.startOffset }) {
                     dateien.append((try await abs.dateiURL(s.contentUrl), s.startOffset))
                 }
+            }
+            // Inzwischen wurde etwas anderes gestartet: die eben geöffnete Sitzung wieder schließen.
+            guard nummer == lauf else {
+                if let neu { verwirf(neu, abs) }
+                return
             }
             guard !dateien.isEmpty else { throw ServerFehler("Das Hörbuch hat keine abspielbaren Dateien.") }
             sitzung = neu?.id
@@ -233,15 +256,10 @@ public final class Player {
             let mitDatum = ([autor] + [datum.map(Self.datumText)].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: " · ")
             anzeige = Anzeige(titel: folge != nil ? titel : neu?.displayTitle ?? titel, untertitel: folge != nil ? mitDatum : neu?.displayAuthor ?? autor,
                               cover: folge.flatMap { FolgenBild.vorhanden($0) } ?? abs.coverURL(id), dauer: neu?.duration ?? offline?.dauer ?? 0)
-            // Eigenes Bild der Folge nachladen (steckt in der Datei).
-            if let folge, FolgenBild.vorhanden(folge) == nil, let quelle = dateien.first?.url {
-                Task {
-                    guard let bild = await FolgenBild.bild(folge, quelle: quelle), folgeId == folge, let a = anzeige else { return }
-                    anzeige = Anzeige(titel: a.titel, untertitel: a.untertitel, cover: bild, dauer: a.dauer)
-                    nowPlaying()
-                }
-            }
-            let start = neu?.currentTime ?? offline?.position ?? 0
+            // Eigenes Bild der Folge (steckt in der Datei) erst holen, wenn der Ton läuft: Der zweite Abruf derselben
+            // Datei bremst sonst den Start.
+            if let folge, FolgenBild.vorhanden(folge) == nil, let quelle = dateien.first?.url { bildOffen = (folge, quelle) }
+            let start = stelle ?? neu?.currentTime ?? offline?.position ?? 0
             player.defaultRate = tempo
             Protokoll.geteilt.merke("start", art: folge != nil ? "podcast" : "hoerbuch", position: start, dauer: anzeige?.dauer,
                                     quelle: offline != nil ? "Geladen" : nil, id: folge ?? id, name: titel, urheber: autor)
@@ -253,10 +271,20 @@ public final class Player {
             if offline == nil, let hoerbuch, Offline.geteilt.hoerbuecherAutomatisch {
                 Task { try? await Offline.geteilt.lade(hoerbuch: hoerbuch, abs) }
             }
+            // Was sonst noch offen ist (andere Hörbücher), nebenbei nachtragen.
+            Task { await Offline.geteilt.nachtragen(abs) }
         } catch {
-            fehler = error.deutsch
+            if nummer == lauf { fehler = error.deutsch }
         }
     }
+
+    /// Schließt eine Sitzung, die nicht gebraucht wird (ein neuerer Start war schneller).
+    private func verwirf(_ s: HoerbuchSitzung, _ abs: AudiobookshelfClient) {
+        Task { try? await abs.synchronisiere(s.id, zeit: s.currentTime ?? 0, gehoert: 0, dauer: s.duration, schliessen: true) }
+    }
+
+    /// Bild der laufenden Folge, das nach dem Tonbeginn geholt wird.
+    @ObservationIgnored private var bildOffen: (folge: String, quelle: URL)?
 
     // MARK: Fernseher
 
@@ -275,12 +303,30 @@ public final class Player {
     }
 
     /// Hält an und meldet die Hörstelle sofort an Audiobookshelf, damit der Fernseher genau dort weitermacht.
-    public func abgeben() async {
+    /// Die Sitzung bleibt offen, bis der Fernseher übernommen hat (`abgegeben`): Scheitert die Übergabe, geht es am iPhone weiter.
+    /// Wirft, wenn die Stelle nicht gemeldet werden konnte; der Fernseher würde sonst an einer alten Stelle beginnen.
+    public func abgeben() async throws {
+        pauseGrund = "fernseher"
         player.pause()
-        guard istHoerbuch, let abs = hoerbuchClient, let s = sitzung else { return }
-        try? await abs.synchronisiere(s, zeit: zeit, gehoert: gehoertSeitSync, dauer: dauer, schliessen: true)
-        sitzung = nil
+        guard istHoerbuch, let abs = hoerbuchClient, let id = hoerbuchId else { return }
+        let stelle = zeit, laenge = dauer, gehoert = gehoertSeitSync
         gehoertSeitSync = 0
+        if let s = sitzung {
+            do {
+                try await abs.synchronisiere(s, zeit: stelle, gehoert: gehoert, dauer: laenge, schliessen: false)
+                return
+            } catch is SitzungUnbekannt {
+                if sitzung == s { sitzung = nil }
+            }
+        }
+        try await abs.fortschrittMelden(id, folge: folgeId, zeit: stelle, dauer: laenge)
+    }
+
+    /// Der Fernseher hat übernommen: Sitzung schließen.
+    public func abgegeben() {
+        guard istHoerbuch else { return }
+        synchronisiere(schliessen: true)
+        sitzung = nil
     }
 
     // MARK: Steuerung
@@ -297,6 +343,16 @@ public final class Player {
     @ObservationIgnored private var wartetSeit: Date?
 
     private func tonKommt() {
+        if let b = bildOffen {
+            bildOffen = nil
+            Task {
+                guard let bild = await FolgenBild.bild(b.folge, quelle: b.quelle), folgeId == b.folge, let a = anzeige else { return }
+                anzeige = Anzeige(titel: a.titel, untertitel: a.untertitel, cover: bild, dauer: a.dauer)
+                nowPlaying()
+            }
+        }
+        // Es läuft wieder: Eine alte Fehlermeldung gilt nicht mehr.
+        if fehler != nil { fehler = nil }
         guard let seit = wartetSeit else { return }
         wartetSeit = nil
         let sekunden = Date().timeIntervalSince(seit)
@@ -307,12 +363,17 @@ public final class Player {
     }
 
     private func fortsetzen() {
+        // Hörbuch oder Folge ist zu Ende: nicht noch einmal „Ende“ melden.
+        if istHoerbuch, endeGemeldet { return }
         wartetSeit = Date()
         // Nach langer Pause oder Netzwechsel (WLAN → Mobilfunk) kann der Stream abgebrochen sein; dann wartet AVPlayer
         // ewig. Deshalb an derselben Stelle neu laden.
-        if !istRadio, spuren.indices.contains(spur),
+        if spuren.indices.contains(spur),
            player.currentItem == nil || player.currentItem?.status == .failed || player.currentItem?.error != nil {
-            lade(ab: spur, zeit: zeit)
+            // Musik: Ist die Warteschlange durchgelaufen, beginnt der letzte Titel von vorn; an seinem Ende geladen
+            // gäbe es sofort wieder „Ende“ und einen zweiten Scrobble. Radio hat keine Stelle.
+            let durch = !istHoerbuch && player.currentItem == nil && dauer > 0 && zeit >= dauer - 2
+            lade(ab: spur, zeit: istRadio || durch ? 0 : zeit)
         }
         player.play()
     }
@@ -548,11 +609,19 @@ public final class Player {
             let ende = aktuellesKapitel?.end ?? dauer
             if ende > 0, zeit >= ende - 1 { schlafPause = true; player.pause(); schlafenAmKapitelende = false }
         }
+        // Hörzeit ist echte Zeit (Wanduhr), unabhängig vom Tempo – so zählt auch Audiobookshelf.
+        // Lücken (Puffern, Spulen) zählen nicht.
+        let jetzt = Date()
+        let seit = letzterTick.map { jetzt.timeIntervalSince($0) } ?? 0
+        letzterTick = jetzt
+        guard seit > 0, seit < 2 else { return }
         if istHoerbuch {
-            gehoertSeitSync += 0.5 * Double(tempo)
+            gehoertSeitSync += seit
             if gehoertSeitSync >= 15 { synchronisiere() }
         }
     }
+
+    @ObservationIgnored private var letzterTick: Date?
 
     private func laeuftGeaendert(_ laeuft: Bool) {
         let amEnde = istHoerbuch && spur == spuren.count - 1 && dauer > 0 && zeit >= dauer - 2
@@ -564,7 +633,13 @@ public final class Player {
             Protokoll.geteilt.merke("pause", titel: aktuell, art: protokollArt, position: zeit,
                                     wert: grund, id: hoerbuchId, name: istHoerbuch ? anzeige?.titel : nil)
         }
-        if laeuft && !spielt { gestartetUm = Date(); pauseGrund = nil }
+        if laeuft && !spielt {
+            gestartetUm = Date()
+            pauseGrund = nil
+            // Schlaf-Timer in der Pause abgelaufen: nur löschen, nicht gleich wieder anhalten (und keine Schlafmarke).
+            if let um = schlafenUm, um <= Date() { schlafenUm = nil; player.volume = 1 }
+        }
+        if !laeuft { letzterTick = nil }
         spielt = laeuft
         // Hält der Player in der letzten Datei knapp vor Schluss an, ist das das Ende (falls keine Meldung kam).
         if !laeuft, amEnde, !schlafPause {
@@ -587,6 +662,33 @@ public final class Player {
         Task { try? await client.scrobble(titel.id, fertig: true) }
     }
 
+    @ObservationIgnored private var abbrueche = 0
+    @ObservationIgnored private var letzterAbbruch = Date.distantPast
+
+    /// Eine Datei konnte nicht zu Ende spielen. Nahe am Schluss ist das das Ende, sonst ein Netzabbruch:
+    /// nicht als gehört werten, sondern an derselben Stelle neu laden (höchstens dreimal je Minute).
+    private func abgebrochen(_ schluessel: ObjectIdentifier, bei sekunden: Double) {
+        guard let i = stellen[schluessel], spuren.indices.contains(i) else { return }
+        let stelle = istRadio ? 0 : spuren[i].start + sekunden
+        let ende = istHoerbuch ? (i + 1 < spuren.count ? spuren[i + 1].start : dauer)
+            : Double(warteschlange.indices.contains(i) ? warteschlange[i].duration ?? 0 : 0)
+        if Restzeit.amEnde(stelle, ende: ende) { gehoert(schluessel); return }
+        if Date().timeIntervalSince(letzterAbbruch) > 60 { abbrueche = 0 }
+        letzterAbbruch = Date()
+        abbrueche += 1
+        Protokoll.geteilt.merke("abbruch", titel: aktuell, art: protokollArt, position: stelle, wert: String(abbrueche),
+                                id: hoerbuchId, name: istHoerbuch ? anzeige?.titel : nil)
+        lade(ab: i, zeit: stelle)
+        if abbrueche <= 3 {
+            wartetSeit = Date()
+            player.play()
+        } else {
+            pauseGrund = "abbruch"
+            player.pause()
+            fehler = "Die Verbindung ist abgebrochen. Mit Play geht es an derselben Stelle weiter."
+        }
+    }
+
     /// Nach einer Podcast-Folge: welche als Nächstes kommt (für „Als Nächstes“ im Player).
     public private(set) var naechsteFolge: Folge?
     @ObservationIgnored private var endeGemeldet = false
@@ -602,8 +704,11 @@ public final class Player {
                                 id: folge ?? id, name: anzeige?.titel, urheber: podcastTitel)
         synchronisiere(schliessen: true)
         sitzung = nil
+        let nummer = lauf
         Task {
             try? await abs.markiere(id, folge: folge, gehoert: true)
+            // Inzwischen wurde etwas anderes gestartet.
+            guard nummer == lauf else { return }
             // In „Alle neuen Folgen“ kann die nächste Folge zu einem anderen Podcast gehören.
             if folge != nil, let naechste {
                 await spiele(folge: naechste, podcast: naechste.libraryItemId ?? id, podcastTitel: naechste.podcastTitel ?? podcastTitel)
@@ -633,21 +738,43 @@ public final class Player {
     }
 
     /// Meldet die Hörposition an Audiobookshelf (alle 15 s, beim Pausieren und am Ende).
+    /// Scheitert das, bleibt die Stelle auf dem iPhone als offen gemerkt und wird später nachgetragen.
     private func synchronisiere(schliessen: Bool = false) {
-        guard istHoerbuch, let abs = hoerbuchClient else { return }
+        guard istHoerbuch, let abs = hoerbuchClient, let id = folgeId ?? hoerbuchId else { return }
         let zeit = zeit, dauer = dauer, gehoert = gehoertSeitSync
+        // Podcast-Folgen liegen unter der ID der Folge; der Podcast dazu wird fürs Nachtragen gebraucht.
+        let podcast = folgeId != nil ? hoerbuchId : nil
         gehoertSeitSync = 0
-        // Geladene Hörbücher merken sich die Stelle immer selbst; ohne Server-Sitzung wird sie später nachgetragen.
-        // Podcast-Folgen liegen offline unter der ID der Folge.
-        if let id = folgeId ?? hoerbuchId { Offline.geteilt.merke(position: zeit, hoerbuch: id, offen: sitzung == nil) }
+        Offline.geteilt.merke(position: zeit, hoerbuch: id, offen: sitzung == nil, podcast: podcast, dauer: dauer)
         guard let sitzung else { return }
+        let nummer = lauf
         Task {
             do {
                 try await abs.synchronisiere(sitzung, zeit: zeit, gehoert: gehoert, dauer: dauer, schliessen: schliessen)
+                Offline.geteilt.gemeldet(position: zeit, hoerbuch: id)
             } catch {
-                if let id = self.folgeId ?? self.hoerbuchId { Offline.geteilt.merke(position: zeit, hoerbuch: id, offen: true) }
+                Offline.geteilt.merke(position: zeit, hoerbuch: id, offen: true, podcast: podcast, dauer: dauer)
+                // Die Hörzeit geht beim nächsten Versuch mit.
+                if nummer == lauf { gehoertSeitSync += gehoert }
+                // Audiobookshelf kennt die Sitzung nicht mehr (z. B. nach einem Neustart): eine neue öffnen.
+                if error is SitzungUnbekannt, !schliessen, nummer == lauf, self.sitzung == sitzung { await sitzungNeu(abs) }
             }
         }
+    }
+
+    @ObservationIgnored private var sitzungNeuUm = Date.distantPast
+
+    /// Öffnet für das laufende Hörbuch eine neue Sitzung und meldet die Stelle dorthin. Höchstens einmal je Minute;
+    /// bis dahin (und wenn es scheitert) wird die Stelle auf dem iPhone gemerkt.
+    private func sitzungNeu(_ abs: AudiobookshelfClient) async {
+        sitzung = nil
+        guard let id = hoerbuchId, Date().timeIntervalSince(sitzungNeuUm) > 60 else { return }
+        sitzungNeuUm = Date()
+        let nummer = lauf
+        guard let neu = try? await abs.starte(id, folge: folgeId) else { return }
+        guard nummer == lauf, istHoerbuch, sitzung == nil else { verwirf(neu, abs); return }
+        sitzung = neu.id
+        synchronisiere()
     }
 
     private func beendeHoerbuch() {

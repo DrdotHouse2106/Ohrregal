@@ -76,6 +76,9 @@ struct VollPlayer: View {
                 if let n = player.naechsteFolge {
                     Text("Als Nächstes: \(n.titel)").font(.caption).foregroundStyle(Farben.textGedaempft).lineLimit(1)
                 }
+                if let fehler = player.fehler {
+                    Text(fehler).font(.caption).foregroundStyle(.red).multilineTextAlignment(.center)
+                }
                 // Kapitel und Schlafmarken; ohne Kapitel nur die Schlafmarken.
                 if player.aktuellesKapitel != nil || player.hoerbuchItemId != nil {
                     Button { kapitelOffen = true } label: {

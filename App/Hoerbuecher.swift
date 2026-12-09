@@ -384,9 +384,6 @@ struct HoerbuchView: View {
                     .controlSize(.large)
                 }
                 HoerbuchLadenKnopf(hoerbuch: h)
-                if let fehler = player.fehler {
-                    Text(fehler).font(.caption).foregroundStyle(.red)
-                }
                 if let text = h.media.metadata.description, !text.isEmpty {
                     Text(text).font(.callout).foregroundStyle(Farben.textGedaempft).padding(.top)
                 }
@@ -395,7 +392,6 @@ struct HoerbuchView: View {
         }
         .background(Farben.hintergrund)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { player.fehler = nil }
         .task { if voll == nil { voll = try? await sitzung.hoerbuchClient?.hoerbuch(hoerbuch.id) } }
         .navigationDestination(item: $liste) { HoerbuchFilterView(filter: $0) }
     }
