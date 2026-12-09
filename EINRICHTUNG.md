@@ -25,10 +25,12 @@ Ohrregal ist (noch) nicht im App Store. Du bekommst die App über **TestFlight**
 5. Installiere Ohrregal. Schalte in TestFlight bei Ohrregal **„Automatische Updates“** ein.
 6. Öffne Ohrregal und trage ein, was du von der betreibenden Person bekommst:
    - **Navidrome** (Musik): Adresse, Benutzername, Passwort. Pflicht.
-   - **Audiobookshelf** (Hörbücher): Adresse, Benutzername, Passwort. Optional.
+   - **Audiobookshelf** (Hörbücher und Podcasts): Adresse, Benutzername, Passwort. Optional.
 7. Tippe auf **Start → Profil-Symbol oben rechts → „Mitteilungen“** und erlaube Mitteilungen.
 
 Fertig. Später änderst du die Zugänge unter **Profil → „Zugänge“**. Bei Problemen hilft der Abschnitt „Probleme und Lösungen“ in der [README](README.md#probleme-und-lösungen).
+
+**Fernseher (optional):** Für Fire TV und Android TV gibt es eine eigene App. Installation, Einrichten per QR-Code vom iPhone und die Fernbedienung stehen in [TV/LIESMICH.md](TV/LIESMICH.md).
 
 ---
 
@@ -39,10 +41,10 @@ Ohrregal braucht **keinen eigenen Server**. Die App spricht mit Programmen, die 
 | Programm | Wofür | Pflicht? |
 |---|---|---|
 | [Navidrome](https://www.navidrome.org/docs/installation/) | Musik | **ja** |
-| [Audiobookshelf](https://www.audiobookshelf.org/docs#install) | Hörbücher und Hörspiele | nein |
+| [Audiobookshelf](https://www.audiobookshelf.org/docs#install) | Hörbücher, Hörspiele und Podcasts | nein |
 | Last.fm-Anbindung in Navidrome | Mixe, „Radio ab diesem Song“, Autoplay | empfohlen |
-| Server-Dienst „Hörbuchwunsch“ ([Dienst/README.md](Dienst/README.md)) | Wünschen, Entdecken, Stöbern, Reihen, Mitteilungen, Hörprotokoll | nein |
-| Lidarr | Musik wünschen | nein (nur mit Dienst) |
+| Server-Dienst „Hörbuchwunsch“ ([Dienst/README.md](Dienst/README.md)) | Wünschen, Entdecken, Stöbern, Reihen, Podcasts abonnieren, Mitteilungen, Hörprotokoll | nein |
+| Ohrwurm oder Lidarr | Musik wünschen | nein (nur mit Dienst) |
 | Prowlarr und SABnzbd | Hörbücher wünschen | nein (nur mit Dienst) |
 
 ### B1 – Navidrome
@@ -60,10 +62,11 @@ Ohrregal braucht **keinen eigenen Server**. Die App spricht mit Programmen, die 
 2. Unter derselben Art Adresse erreichbar machen wie Navidrome, z. B. `https://hoerbuch.example.de`.
 3. Für jede Person ein Konto anlegen.
 4. Für gute Metadaten unter Einstellungen den Anbieter **„Audible.de“** wählen.
+5. **Podcasts (optional):** eine zweite Bibliothek vom Typ **„Podcasts“** anlegen. Abonnieren geht in Audiobookshelf oder, mit dem Server-Dienst, direkt in Ohrregal.
 
 ### B3 – Server-Dienst (optional)
 
-Für Wünschen, Entdecken, Stöbern, Reihen folgen, die Mitteilungen „Hörbuch/Album ist da“ und das Hörprotokoll. Ohne den Dienst blendet die App diese Bereiche aus. Die Einrichtung mit **Docker Compose** steht Schritt für Schritt in [Dienst/README.md](Dienst/README.md#einrichtung-mit-docker-empfohlen). Kurz zusammengefasst:
+Für Wünschen, Entdecken, Stöbern, Reihen folgen, Podcasts abonnieren, die Mitteilungen „Hörbuch/Album ist da“ und das Hörprotokoll. Ohne den Dienst blendet die App diese Bereiche aus. Musik wünschen erscheint nur, wenn der Dienst dafür Ohrwurm oder Lidarr eingetragen hat. Die Einrichtung mit **Docker Compose** steht Schritt für Schritt in [Dienst/README.md](Dienst/README.md#einrichtung-mit-docker-empfohlen). Kurz zusammengefasst:
 
 1. `docker-compose.yml` und `beispiel.env` aus `Dienst/` übernehmen, die Werte eintragen (die README sagt, wo man sie findet) und `docker compose up -d` ausführen.
 2. Im Reverse-Proxy von Audiobookshelf **und** Navidrome den Pfad `/wunsch-api/` an den Dienst weiterleiten. Ohrregal sucht ihn unter Audiobookshelf-Adresse + `/wunsch-api`. Gibt es kein Audiobookshelf, unter der Navidrome-Adresse.
@@ -110,7 +113,7 @@ In [App Store Connect](https://appstoreconnect.apple.com/apps): **„+“ → Ne
 | `ASC_KEY_ID` | Schlüssel-ID |
 | `ASC_KEY_P8` | kompletter Inhalt der .p8-Datei, inklusive `-----BEGIN PRIVATE KEY-----` und `-----END PRIVATE KEY-----` |
 
-3. **Actions → TestFlight → Run workflow.** Nach etwa 5 Minuten ist die App bei Apple, nach weiteren 5 bis 15 Minuten in TestFlight. Danach baut jeder Push auf `main` automatisch eine neue Version.
+3. **Actions → TestFlight → Run workflow.** Nach etwa 5 Minuten ist die App bei Apple, nach weiteren 5 bis 15 Minuten in TestFlight. Danach baut jeder Push auf `main`, der die App ändert (`App/`, `Kern/`, `project.yml`), automatisch eine neue Version. Vor dem Hochladen laufen die Tests; schlägt einer fehl, wird nichts hochgeladen.
 
 ### C4 – Push-Schlüssel für den Dienst
 
@@ -136,5 +139,6 @@ App Store Connect → **Benutzer und Zugriff → „+“**:
 | „Entitlement … not found and could not be included in profile“ | Die Funktion (CarPlay, Push) ist an der App-ID nicht angehakt (C2), oder die CarPlay-Freigabe fehlt noch. |
 | „maximum number of certificates“ | Unter Certificates die alten Einträge „Created via API“ widerrufen. Der Workflow legt selbst keine neuen mehr an. |
 | Upload abgelehnt wegen SDK-Version | Der Workflow baut auf `macos-26`. Bei neueren Vorgaben von Apple den Runner in `.github/workflows/*.yml` anheben. |
+| TestFlight läuft nach einem Push nicht | Gewollt, wenn sich nur Doku, `TV/` oder `Dienst/` geändert haben. Von Hand: Actions → TestFlight → Run workflow. |
 
 Lokal bauen geht auch, mit Mac und Xcode: `brew install xcodegen`, `xcodegen`, `open Ohrregal.xcodeproj`.

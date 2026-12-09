@@ -3,7 +3,7 @@
 **Ohrregal** ist eine App für Musik und Hörbücher von den eigenen Servern, für das **iPhone** und für **Fire TV / Android TV**:
 
 - **Musik** aus **Navidrome** (Subsonic- bzw. OpenSubsonic-API)
-- **Hörbücher** aus **Audiobookshelf**
+- **Hörbücher und Podcasts** aus **Audiobookshelf**
 
 Der Name folgt dem Muster von Quallenkino (Jellyfin → *Jelly* → Qualle): Audiobookshelf → Regal, und für die Ohren ist beides.
 
@@ -175,7 +175,9 @@ protocol Ausgabeziel {
 
 Erste Umsetzung: **Dieses iPhone**. AirPlay läuft über das System. Später kommt der **Heim-Satellit** dazu, zum Beispiel Snapcast, Music Assistant oder ein eigener Empfänger auf einem Raspberry Pi oder ESP32, als Ersatz für die HomePods.
 
-## 8. Lidarr – Musik wünschen
+## 8. Musik wünschen (Ohrwurm, Lidarr optional)
+
+**Stand 12/2026:** Musik wünschen läuft über **Ohrwurm**, die eigene Musiksammlung auf dem Server: Künstler suchen, sehen, was da ist und was fehlt, einzelne Lieder, Alben oder alles Fehlende wünschen, Künstlern folgen, Neuerscheinungen, Wunschliste. Die App spricht dabei nur mit dem Wunsch-Dienst (Kapitel 9). Er leitet erlaubte Aufrufe unter `/ohrwurm/…` weiter, die Schlüssel bleiben auf dem Server. **Lidarr ist optional:** Die Lidarr-Einstiege erscheinen nur, wenn der Dienst Lidarr meldet und kein Ohrwurm da ist. Meldet der Dienst keines von beiden, zeigt die App nichts vom Wünschen. Der Rest dieses Kapitels beschreibt den Lidarr-Weg, wie er ursprünglich geplant und dann über den Dienst gebaut wurde.
 
 Ohrregal zeigt, was in der Bibliothek fehlt, und gibt es mit einem Tipp an **Lidarr** weiter. Das ist dasselbe Prinzip wie die fehlenden Welt-Titel mit Jellyseerr in Quallenkino.
 
@@ -206,8 +208,7 @@ Profile und Stammordner sind in den Einstellungen wählbar (aus `qualityprofile`
 **Erreichbarkeit und Sicherheit:**
 
 - Lidarr ist nur im Heimnetz bzw. über VPN erreichbar und soll das auch bleiben.
-- Wünsche von unterwegs landen in einer **Wunschliste** und werden geschickt, sobald Lidarr erreichbar ist.
-- Der API-Schlüssel gibt vollen Zugriff auf Lidarr. Er liegt nur im Schlüsselbund. Ohne Schlüssel blendet die App alle Lidarr-Funktionen aus.
+- Umgesetzt über den Wunsch-Dienst: Die App erreicht ihn auch von unterwegs, er spricht im Heimnetz mit Lidarr. Der API-Schlüssel gibt vollen Zugriff auf Lidarr und liegt deshalb nur auf dem Server, nicht in der App.
 
 ## 9. Hörbücher wünschen (Hörbuchwunsch)
 
@@ -251,6 +252,8 @@ Für Hörbücher gibt es kein gepflegtes Gegenstück zu Lidarr mehr. Ohrregal be
 
 ## 10. TV-App (Fire TV und Android TV)
 
+**Stand 12/2026: umgesetzt.** Tabs Start, Musik, Hörbücher, Podcasts, Radio, Einstellungen. Mehrere Personen („Wer hört?“), Einrichten per QR-Code vom iPhone, Übergabe vom iPhone an den Fernseher, Fernbedienung vom iPhone mit „Zurückholen“, mehrere Fernseher gleichzeitig (Gruppe mit Uhrabgleich), Schlaf-Timer mit Schlafmarken, Bildschirmschoner, eigener Updater. Noch nicht gebaut: Suchen-Tab, Songtexte, Musik-Warteschlange über `savePlayQueue`. Beschreibung und Schnittstelle: [TV/LIESMICH.md](TV/LIESMICH.md). Der folgende Text ist der ursprüngliche Plan.
+
 Gleicher Name, gleiche Optik, gleiche Tabs, aber für die Fernbedienung gebaut. Gedacht für Fire TV Sticks und Android-TV-Sticks, nicht für Handys.
 
 - **Bedienung mit dem Steuerkreuz:** große Cover, deutlicher Fokusrahmen in Quallen-Blau. P1 und P2 gelten genauso: Fokus und Position bleiben nach dem Zurückgehen erhalten.
@@ -263,14 +266,14 @@ Gleicher Name, gleiche Optik, gleiche Tabs, aber für die Fernbedienung gebaut. 
 **Technik:**
 
 - Kotlin, Jetpack Compose for TV, Media3 (ExoPlayer) mit `MediaSessionService`
-- Ab Android 7 (API 24), das deckt alle aktuellen Fire TV Sticks ab
+- Ab Android 5.1 (API 22), damit auch der Fire TV Stick der 2. Generation läuft
 - Gleiche Farben und Wortwahl; die Server-Zugriffe folgen Kapitel 6.
 - Liegt im selben Repo im Ordner `TV/`.
-- GitHub baut die APK kostenlos. Installation per „Downloader“-App über einen festen Link zur neuesten Version, ohne Entwicklerkonto.
+- GitHub baut die APK kostenlos. Installation per „Downloader“-App über einen festen Link zur neuesten Version, ohne Entwicklerkonto. Jede Fassung bleibt zusätzlich als Release `tv-<Version>` liegen.
 
 ## 11. Fahrplan und Stand
 
-Stand: 09.11.2026, App 0.13.0, Hörbuchwunsch 2.3.0.
+Stand: 09.12.2026. iPhone-App 1.0 (TestFlight, die Build-Nummer zählt GitHub hoch), TV-App 0.1.x, Wunsch-Dienst 2.11.3. Änderungen im Einzelnen: [CHANGELOG.md](CHANGELOG.md).
 
 | Stufe | Inhalt | Stand |
 |---|---|---|
@@ -278,14 +281,17 @@ Stand: 09.11.2026, App 0.13.0, Hörbuchwunsch 2.3.0.
 | **2 – Vorschläge** | Hörverlauf, Für dich mit Cover-Collagen, Dein Mix, Künstler-Mixe, Radio ab Song, Lange nicht gehört, Schnellauswahl | fertig |
 | **2 – Player** | Gefällt mir, Playlists anlegen/bearbeiten (in Navidrome), Warteschlange, Songtexte | fertig |
 | **2 – Offline und Vorrat** | Hörbücher automatisch laden (nur WLAN), Alben/Playlists laden, Hörposition offline, Startseite aus dem Vorrat, nächtliches Erneuern | fertig |
-| **3 – Hörbücher** | Audiobookshelf, Kapitel, Tempo, Schlaf-Timer, P3, Hörbücher in CarPlay, Kürzlich hinzugefügt, Genres (deutsch) | fertig |
+| **3 – Hörbücher** | Audiobookshelf, Kapitel, Tempo, Schlaf-Timer, P3, Hörbücher in CarPlay, Kürzlich hinzugefügt, Genres (deutsch), Schlafmarken | fertig |
 | **3b – Hörbuchwunsch** | Wünschen mit Detailseite und Hörprobe, Reihe folgen, Entdecken, Stöbern (inkl. Hörspiele), Push „Hörbuch ist da“, Vorrechnen in Ruhezeiten | fertig |
-| **2b – Lidarr** | Einzelne Alben wünschen, Künstler folgen (nur neue Alben), Fehlt noch, Wunschliste | offen |
-| **4 – Apple Watch** | Steuerung, danach eigene Offline-Wiedergabe | offen |
-| **TV-App** | Fire TV / Android TV mit Musik und Hörbüchern | offen |
+| **3c – Podcasts** | Podcasts aus Audiobookshelf, neue Folgen, Favoriten, „Alle abspielen“, suchen und abonnieren über den Dienst, auch in CarPlay und am Fernseher | fertig |
+| **2b – Musik wünschen** | über **Ohrwurm**: Lieder, Alben, Künstlern folgen, Neuerscheinungen, Wunschliste, Push „Album ist da“. **Lidarr optional** (einzelne Alben, Fehlt noch), nur wenn der Dienst es meldet | fertig |
+| **Titel erkennen** | ShazamKit: abspielen, in die Mediathek oder wünschen | fertig |
+| **Internetradio** | Sender aus Navidrome, auf iPhone und Fernseher | fertig |
+| **TV-App** | Fire TV / Android TV mit Musik, Hörbüchern, Podcasts und Radio; mehrere Personen; Übergabe und Fernbedienung vom iPhone; mehrere Fernseher gleichzeitig | fertig (Amazon Appstore und Google Play in Vorbereitung) |
 | **App Store** | Veröffentlichung, danach Smart-App-Banner auf der Hörbuch-Seite | offen |
-| **6 – Heim-Satellit** | weitere Ausgabeziele, Raumauswahl | offen |
-| **später** | Widgets, Siri-Kurzbefehle, Equalizer, Crossfade, „Wer hört?“, Weiterhören zwischen Geräten (savePlayQueue) | offen |
+| **4 – Apple Watch** | Steuerung, danach eigene Offline-Wiedergabe | offen |
+| **6 – Heim-Satellit** | weitere Ausgabeziele, Raumauswahl. Den Fernseher als Ziel gibt es schon | offen |
+| **später** | Widgets, Siri-Kurzbefehle, Equalizer, Crossfade, Musik-Warteschlange zwischen Geräten (savePlayQueue), „Wer hört?“ auf dem iPhone | offen |
 | **Idee: eigene Lese-App** | E-Books und Comics nicht in Ohrregal, sondern in einer eigenen App über OPDS (z. B. Kavita, Audiobookshelf); später ggf. Verbindung „Hörbuch ↔ E-Book an derselben Stelle“ | Idee |
 
 **Grundsatz Vorrat:** Was sich vorrechnen lässt, wird im Leerlauf gerechnet (Server: nachts 3–6 Uhr, nur wenn niemand streamt; App: Hintergrundaufgabe ab 3 Uhr) und tagsüber nur ausgeliefert. Was man hört, liegt auf dem iPhone.
@@ -296,7 +302,7 @@ Stand: 09.11.2026, App 0.13.0, Hörbuchwunsch 2.3.0.
 - Apple-Entwicklerkonto (vorhanden; für Gerät, TestFlight, CarPlay)
 - **CarPlay-Freigabe** (Audio) bei Apple beantragen, möglichst früh
 - Für die TV-App: nichts Zusätzliches; GitHub baut die APK. Amazon- und Google-Play-Entwicklerkonto sind vorhanden, falls die App später in die Stores soll.
-- Optional: Lidarr-API-Schlüssel
+- Optional für Musikwünsche: Ohrwurm oder Lidarr, beide über den Wunsch-Dienst
 - Für Hörbuchwunsch: Prowlarr mit Usenet-Indexern, die Hörbücher führen; SABnzbd mit eigener Kategorie; Schreibzugriff auf den Audiobookshelf-Ordner
 - Navidrome mit Last.fm-Anbindung, optional Audiobookshelf
 
