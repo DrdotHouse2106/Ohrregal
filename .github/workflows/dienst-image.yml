@@ -19,7 +19,7 @@ jobs:
 
       - name: Tests
         working-directory: Dienst
-        run: python3 -m unittest test_bewertung.py test_schleife.py
+        run: python3 -m unittest discover -p "test_*.py"
 
       - name: Version lesen
         id: version

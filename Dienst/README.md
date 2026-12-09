@@ -7,7 +7,7 @@ Ein kleiner Dienst für den eigenen Server, nur mit der Python-Standardbibliothe
 - **Hörspiele:** Erkannt werden sie über Audible, Hörspiel-Fassungen haben dann Vorrang.
 - **Entdecken:** Vorschläge passend zum eigenen Hörverlauf in Audiobookshelf, mit Begründung („Weil du … gehört hast“).
 - **Stöbern:** Bestseller und Neuheiten je Audible-Kategorie, dazu eine eigene Kategorie „Hörspiele“.
-- **Musik wünschen** über Lidarr: einzelne Alben, Künstlerseite mit „Fehlt noch“, Künstlern folgen (nur neue Alben), Neuerscheinungen.
+- **Musik wünschen:** Der Dienst reicht die Wünsche an Ohrwurm weiter (Weiterleitung `/ohrwurm/…` mit einer Liste erlaubter Aufrufe): Lieder, Alben, Künstlern folgen, Neuerscheinungen. Wer stattdessen Lidarr betreibt, wünscht darüber einzelne Alben, mit „Fehlt noch“ auf der Künstlerseite. Die App zeigt nur an, was der Dienst unter `/status` meldet.
 - **Podcasts suchen und abonnieren:** Suche im Apple-Podcast-Verzeichnis, Abo in Audiobookshelf mit automatischem Laden neuer Folgen, auch für Benutzer ohne Admin-Rechte. Abbestellen löscht nichts.
 - **Push-Nachrichten** direkt in Ohrregal über Apple (APNs): „Hörbuch ist da“, „Album ist da“.
 - **YouTube-Musik zuordnen:** Bei Titeln aus YouTube-Downloads findet der Dienst nachts den echten Künstler, über MusicBrainz und bei Nightcore über Last.fm. Ist kein bekanntes Lied dabei, gilt der Kanal als Künstler. Die Dateien bleiben unverändert.
@@ -45,7 +45,7 @@ Was nicht gefunden wird, sucht der Dienst nachts erneut.
 - SABnzbd
 - Audiobookshelf mit eingeschaltetem Ordner-Watcher (Standard)
 - Optional:
-  - Lidarr (Musik wünschen)
+  - Ohrwurm oder Lidarr (Musik wünschen)
   - Navidrome (Anmeldung für Musik-Nutzer)
   - Jellyfin (Leerlauf-Erkennung)
   - ein Apple-Push-Schlüssel (.p8) für Nachrichten an Ohrregal
@@ -116,6 +116,7 @@ In Ohrregal dann **Hörbuch wünschen** öffnen. Die App nimmt automatisch die A
 | `SAB_PFADE` | links der Pfad, unter dem SABnzbd im **eigenen** Container den Kategorie-Ordner sieht (Config → Folders → Completed Download Folder + `/hoerbuch-wunsch`), rechts `/downloads` |
 | `ABS_BIBLIOTHEK_PFAD` | Audiobookshelf → Einstellungen → Bibliotheken → Bibliothek bearbeiten → Ordner |
 | `ABS_BIBLIOTHEK_ID` | Bibliothek in Audiobookshelf öffnen, die ID steht in der Adresse: `…/library/<ID>/…` |
+| `OHRWURM_URL`, `OHRWURM_ZUGANG` | Adresse von Ohrwurm im Heimnetz und dessen Zugangsschlüssel. Beides leer lassen, wenn es kein Ohrwurm gibt |
 | `LIDARR_KEY` | Lidarr → Settings → General → Security → API Key |
 | `LIDARR_ORDNER` | Lidarr → Settings → Media Management → Root Folders |
 | Lidarr-Profil-IDs | Lidarr → Settings → Profiles, Profil bearbeiten, die Zahl in der Adresse |
@@ -201,5 +202,5 @@ Zeigt die passenden Treffer mit Punkten und die Gründe für verworfene Treffer.
 ## Tests
 
 ```sh
-python3 -m unittest test_bewertung.py test_schleife.py
+python3 -m unittest discover -p "test_*.py"
 ```
