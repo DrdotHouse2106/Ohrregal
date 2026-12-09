@@ -18,6 +18,14 @@ So zählen die Versionen:
 - **Neu: Nächster Teil der Reihe** wird am Ende eines Hörbuchs angeboten. Er startet nie von selbst; bei automatischem Laden liegt er schon vorab auf dem iPhone. Automatisch geladene Hörbücher werden gelöscht, wenn sie fertig gehört sind.
 - **Neu: iPhone als Fernbedienung** für den Fernseher: Play/Pause, vor und zurück, Stelle setzen, zurückholen. Die Lautstärke lässt sich nicht steuern.
 - **Neu: Hörstatistik** mit Jahresrückblick (Start → Profil → „Hörstatistik“). Gezählt wird nur auf dem iPhone, ohne Server-Dienst.
+- **CarPlay ohne Netz:** „Geladen“ für Hörbücher und Musik, mehr als 60 Hörbücher je Bibliothek, „Keine Verbindung – Antippen zum Neuladen“ statt leerer Listen.
+- **Downloads:** Hängen gebliebene Hörbücher werden beim Start fortgesetzt; eine gescheiterte Datei löscht nicht mehr das ganze Hörbuch.
+- **Netzfehler** mit verständlichen Meldungen (Fehlerseite des Proxys, Anmeldung bei Audiobookshelf), Zeitgrenze 30 s, die Hörbuch-Seite lädt schneller. Hörbuch-Cover werden verkleinert abgerufen, der Bildspeicher ist begrenzt.
+- **Suchen** findet auch Hörbücher.
+- **Abmelden** fragt nach, stoppt die Wiedergabe und löscht beide Zugänge, auf Wunsch auch Downloads, Verlauf und Statistik.
+- **Eigene Lesezeichen** setzen, anspringen und löschen (in der Kapitelliste). „Ist schon in deiner Bibliothek“ führt zum Hörbuch.
+- Version und Build stehen im Profil-Menü. Symbol-Knöpfe haben Bezeichnungen für VoiceOver.
+- Mediathek: Entfernen trifft immer den richtigen Titel, auch wenn die Playlist anderswo geändert wurde.
 
 ### TV-App (0.1.37)
 
