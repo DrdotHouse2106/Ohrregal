@@ -95,6 +95,8 @@ fun App() {
     BackHandler(stapel.isNotEmpty()) { stapel.removeAt(stapel.lastIndex) }
     // Startet das iPhone etwas auf dem Fernseher, gleich den Player zeigen.
     LaunchedEffect(Empfaenger.vomIphone) { if (Empfaenger.vomIphone > 0 && stapel.lastOrNull() != Seite.Player) stapel.add(Seite.Player) }
+    // Holt das iPhone die Wiedergabe zurück, den leeren Player wieder schließen.
+    LaunchedEffect(Empfaenger.zurueckgeholt) { if (Empfaenger.zurueckgeholt > 0 && stapel.lastOrNull() == Seite.Player) stapel.removeAt(stapel.lastIndex) }
 
     when (val s = stapel.lastOrNull()) {
         null -> Haupt(navidrome, abs, oeffne, personen)

@@ -20,12 +20,17 @@ import java.net.Socket
  * „Vom iPhone auf den Fernseher“: Die TV-App meldet sich im Heimnetz als _ohrregal._tcp und nimmt kleine
  * HTTP-Anfragen an. Das iPhone schickt, was gerade läuft (Titel-IDs, Hörbuch, Sender); gestreamt wird
  * direkt vom eigenen Server. Zugänge übernimmt der Fernseher nur mit dem Code, den er gerade anzeigt.
+ * Das iPhone kann den Fernseher auch fernbedienen (`/steuern`, Stand über `/gruppe/stand`); die Schnittstelle
+ * steht in TV/LIESMICH.md.
  */
 object Empfaenger {
     private val bereich = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var server: ServerSocket? = null
 
     const val PORT = 47811
+
+    /** Aktionen von `/steuern`. `/status` nennt sie, damit das iPhone ältere Fernseher erkennt. */
+    private val AKTIONEN = listOf("umschalten", "weiter", "zurueck", "abspielen", "pause", "springen", "stopp")
 
     /** IPv4-Adresse im Heimnetz (mit Port, falls nicht der feste), zum Eintippen auf dem iPhone. */
     val adresse: String
@@ -65,6 +70,8 @@ object Empfaenger {
     }
     /** Wird gesetzt, wenn das iPhone eine Wiedergabe startet (dann den Player zeigen). */
     var vomIphone by mutableStateOf(0)
+    /** Wird gesetzt, wenn das iPhone die Wiedergabe zurückholt (dann den Player schließen). */
+    var zurueckgeholt by mutableStateOf(0)
 
     fun starten(c: Context) {
         if (server != null) return
@@ -144,11 +151,11 @@ object Empfaenger {
         else 403 to JSONObject().put("text", "Auf dem Fernseher nicht bestätigt.")
     }
 
-    private fun antworte(methode: String, pfad: String, j: JSONObject): Pair<Int, JSONObject> {
+    private suspend fun antworte(methode: String, pfad: String, j: JSONObject): Pair<Int, JSONObject> {
         val eingerichtet = Wiedergabe.navidrome != null
         return when ("$methode $pfad") {
             "GET /status" -> 200 to JSONObject().put("eingerichtet", eingerichtet).put("hoerbuecher", Wiedergabe.abs != null)
-                .put("spielt", Wiedergabe.spielt).put("titel", Wiedergabe.anzeige?.titel ?: "")
+                .put("spielt", Wiedergabe.spielt).put("titel", Wiedergabe.anzeige?.titel ?: "").put("steuern", org.json.JSONArray(AKTIONEN))
             "POST /einrichten" -> {
                 // QR-Weg: Zugänge sind mit dem Code auf dem Bildschirm verschlüsselt; nur dann ohne Rückfrage.
                 if (System.currentTimeMillis() < gesperrtBis) return 429 to JSONObject().put("text", "Zu viele Fehlversuche. Bitte in 10 Minuten noch einmal.")
@@ -192,10 +199,26 @@ object Empfaenger {
             "POST /steuern" -> {
                 when (j.optString("aktion")) {
                     "umschalten" -> Wiedergabe.umschalten()
+                    "abspielen" -> Wiedergabe.abspielen()
+                    "pause" -> Wiedergabe.pause()
                     "weiter" -> Wiedergabe.weiter()
                     "zurueck" -> Wiedergabe.zurueck()
+                    // Stelle setzen: `position` (Sekunden, absolut) oder `um` (Sekunden vor bzw. zurück).
+                    "springen" -> {
+                        if (Wiedergabe.istRadio) return 400 to JSONObject().put("text", "Bei Radio gibt es keine Stelle.")
+                        val ziel = if (j.has("position")) j.optDouble("position") else Wiedergabe.zeit + j.optDouble("um")
+                        if (ziel.isNaN()) return 400 to JSONObject().put("text", "Stelle fehlt (position oder um).")
+                        Wiedergabe.springe(ziel)
+                    }
+                    // „Zurückholen“: hier beenden; die Antwort nennt den letzten Stand, damit das iPhone dort weitermacht.
+                    "stopp" -> {
+                        val letzter = Wiedergabe.beenden()
+                        zurueckgeholt++
+                        return 200 to JSONObject().put("status", "ok").put("stand", letzter ?: JSONObject.NULL)
+                    }
+                    else -> return 400 to JSONObject().put("text", "Unbekannte Aktion.")
                 }
-                200 to JSONObject().put("status", "ok")
+                200 to JSONObject().put("status", "ok").put("stand", Wiedergabe.stand() ?: JSONObject.NULL)
             }
             else -> 404 to JSONObject().put("text", "Unbekannt.")
         }
