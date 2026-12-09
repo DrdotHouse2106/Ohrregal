@@ -2,9 +2,14 @@ name: TV-App
 
 # Baut die App für Fire TV und Android TV und legt sie als Release „tv“ ab.
 # Feste Download-Adresse: https://github.com/DrdotHouse2106/Ohrregal/releases/download/tv/ohrregal-tv.apk
+# Achtung: Jeder Push in TV/ erreicht die Fernseher – die direkt installierte App holt sich die neue Fassung
+# beim nächsten Start aus dem Release „tv“. Zusätzlich bleibt jede Fassung als Release „tv-<Version>“ liegen.
 on:
   push:
     branches: [main]
+    paths: ['TV/**', '.github/workflows/tv.yml']
+  # Pull Requests (z. B. von Dependabot): nur testen und bauen, nichts veröffentlichen.
+  pull_request:
     paths: ['TV/**', '.github/workflows/tv.yml']
   workflow_dispatch:
 
@@ -22,11 +27,21 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Gradle kommt aus dem Wrapper im Repo (TV/gradlew); die Action prüft ihn und merkt sich Heruntergeladenes.
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
-        with:
-          gradle-version: '8.14.3'
+
+      # Erst testen: Schlägt ein Test fehl, wird nichts veröffentlicht.
+      - name: Logik testen
+        working-directory: TV
+        run: ./gradlew testDirektDebugUnitTest --no-daemon
+
+      - name: Bauen (Pull Request, ohne Signierschlüssel)
+        if: github.event_name == 'pull_request'
+        working-directory: TV
+        run: ./gradlew assembleDirektDebug assembleStoreDebug --no-daemon
 
       - name: Signierschlüssel
+        if: github.event_name != 'pull_request'
         env:
           B64: ${{ secrets.TV_KEYSTORE_B64 }}
         run: |
@@ -35,12 +50,13 @@ jobs:
           echo "TV_KEYSTORE_DATEI=$RUNNER_TEMP/ohrregal-tv.jks" >> "$GITHUB_ENV"
 
       - name: APK bauen
+        if: github.event_name != 'pull_request'
         working-directory: TV
         env:
           VERSION_CODE: ${{ github.run_number }}
           TV_KEYSTORE_PASSWORT: ${{ secrets.TV_KEYSTORE_PASSWORT }}
         run: |
-          gradle assembleDirektRelease assembleStoreRelease bundleStoreRelease --no-daemon
+          ./gradlew assembleDirektRelease assembleStoreRelease bundleStoreRelease --no-daemon
           # Direkt-APK (mit Updater) für Downloader/adb, Store-Fassungen ohne Updater für Amazon und Google Play.
           cp app/build/outputs/apk/direkt/release/app-direkt-release.apk ohrregal-tv.apk
           cp app/build/outputs/apk/store/release/app-store-release.apk ohrregal-tv-amazon.apk
@@ -55,21 +71,46 @@ jobs:
 
       # Ohne Fremd-Action: gh ist auf dem Runner vorhanden.
       - name: Als Release „tv“ veröffentlichen
+        id: release
+        if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           NOTIZ="App für Fire TV und Android TV (z. B. waipu.tv-Stick), Version 0.1.${{ github.run_number }}.
           Installieren mit der App „Downloader“: https://github.com/DrdotHouse2106/Ohrregal/releases/download/tv/ohrregal-tv.apk
           ohrregal-tv.apk: direkt installieren (mit Update-Hinweis in der App).
-          Für die Stores ohne Updater: ohrregal-tv.aab (Google Play), ohrregal-tv-amazon.apk (Amazon Appstore)."
+          Für die Stores ohne Updater: ohrregal-tv.aab (Google Play), ohrregal-tv-amazon.apk (Amazon Appstore).
+          Frühere Fassungen liegen in den Releases „tv-<Version>“, Änderungen in CHANGELOG.md."
           gh release view tv >/dev/null 2>&1 || gh release create tv --title "Ohrregal TV" --latest=false --notes "$NOTIZ"
           gh release edit tv --notes "$NOTIZ"
           gh release upload tv TV/ohrregal-tv.apk TV/ohrregal-tv-amazon.apk TV/ohrregal-tv.aab TV/version.json --clobber
 
       - name: Amazon-Entwurf aktualisieren
+        if: github.event_name != 'pull_request'
         env:
           AMAZON_CLIENT_ID: ${{ secrets.AMAZON_CLIENT_ID }}
           AMAZON_CLIENT_SECRET: ${{ secrets.AMAZON_CLIENT_SECRET }}
           AMAZON_APP_ID: amzn1.devportal.mobileapp.741cc5dcfc454e67ac346b0a4d55022d
         # Store-Fassung ohne eigenen Updater (Amazon aktualisiert selbst).
         run: bash .github/scripts/amazon-entwurf.sh TV/ohrregal-tv-amazon.apk
+
+      # Das Release „tv“ wird jedes Mal überschrieben (feste Adresse für Downloader und Updater). Damit sich
+      # nachvollziehen lässt, was wann ausgeliefert wurde, und man zurück kann, bleibt jede Fassung zusätzlich
+      # unter eigener Marke liegen. Steht zuletzt, damit ein Fehler hier weder Updater noch Amazon berührt.
+      - name: Fassung als Release „tv-<Version>“ aufbewahren
+        if: ${{ !cancelled() && steps.release.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MARKE: tv-0.1.${{ github.run_number }}
+        run: |
+          NOTIZ="Ohrregal TV 0.1.${{ github.run_number }}, gebaut aus $GITHUB_SHA.
+
+          $(git log -1 --format=%s)
+
+          Aufbewahrte Fassung zum Nachvollziehen. Installiert wird über das Release „tv“ (siehe TV/LIESMICH.md, auch „Zurück auf eine frühere Fassung“)."
+          if gh release view "$MARKE" >/dev/null 2>&1; then
+            gh release upload "$MARKE" TV/ohrregal-tv.apk TV/ohrregal-tv-amazon.apk TV/ohrregal-tv.aab --clobber
+          else
+            gh release create "$MARKE" --target "$GITHUB_SHA" --title "Ohrregal TV 0.1.${{ github.run_number }}" --latest=false \
+              --notes "$NOTIZ" TV/ohrregal-tv.apk TV/ohrregal-tv-amazon.apk TV/ohrregal-tv.aab
+          fi
