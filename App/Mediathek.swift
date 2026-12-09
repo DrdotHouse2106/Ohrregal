@@ -32,11 +32,15 @@ final class Mediathek {
     func entfernen(_ weg: [Titel], _ client: NavidromeClient) async {
         guard let id = playlistId else { return }
         let ids = Set(weg.map(\.id))
-        let stellen = titel.enumerated().filter { ids.contains($0.element.id) }.map(\.offset)
-        guard !stellen.isEmpty else { return }
+        guard titel.contains(where: { ids.contains($0.id) }) else { return }
         titel.removeAll { ids.contains($0.id) }
         weg.forEach { Protokoll.geteilt.merke("mediathek_weg", titel: $0) }
-        try? await client.ausPlaylist(id, stellen: stellen)
+        // Die Stellen kommen aus dem frischen Stand des Servers: Wurde die Playlist anderswo geändert,
+        // träfe die Stelle aus der eigenen Liste den falschen Titel.
+        if let aktuell = (try? await client.playlist(id))?.entry {
+            let stellen = aktuell.enumerated().filter { ids.contains($0.element.id) }.map(\.offset)
+            if !stellen.isEmpty { try? await client.ausPlaylist(id, stellen: stellen) }
+        }
         await laden(client)
     }
 

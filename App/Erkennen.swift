@@ -57,6 +57,7 @@ struct ErkennenView: View {
                                 Image(systemName: Mediathek.geteilt.enthaelt(t) ? "checkmark" : "plus")
                             }
                             .buttonStyle(.bordered)
+                            .accessibilityLabel(Mediathek.geteilt.enthaelt(t) ? "In der Mediathek" : "Zur Mediathek hinzufügen")
                         }
                         .contextMenu { TitelMenue(titel: t) }
                     }

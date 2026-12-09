@@ -18,6 +18,14 @@ struct StartView: View {
     @State private var fernseherOffen = false
     @State private var ueberMichOffen = false
     @State private var statistikOffen = false
+    @State private var abmeldenOffen = false
+
+    /// „Ohrregal 1.0.0 (123)“
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let nummer = info?["CFBundleShortVersionString"] as? String ?? "", build = info?["CFBundleVersion"] as? String ?? ""
+        return "Ohrregal \(nummer) (\(build))"
+    }
     @State private var mitteilungen: String?
 
     struct Reihe: Identifiable, Codable {
@@ -74,10 +82,20 @@ struct StartView: View {
                 if sitzung.dienstDa {
                     Button("Was Ohrregal über mich weiß", systemImage: "person.text.rectangle") { ueberMichOffen = true }
                 }
-                Button("Abmelden", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { sitzung.abmelden() }
+                // Welcher Stand läuft (für Rückmeldungen aus TestFlight).
+                Section(version) {
+                    Button("Abmelden", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { abmeldenOffen = true }
+                }
             } label: {
                 Image(systemName: "person.crop.circle")
             }
+            .accessibilityLabel("Profil und Einstellungen")
+        }
+        .confirmationDialog("Abmelden?", isPresented: $abmeldenOffen, titleVisibility: .visible) {
+            Button("Abmelden", role: .destructive) { sitzung.abmelden() }
+            Button("Abmelden und alles auf dem iPhone löschen", role: .destructive) { sitzung.abmelden(datenLoeschen: true) }
+        } message: {
+            Text("Die Wiedergabe stoppt, und die Zugänge zu Musik und Hörbüchern werden von diesem iPhone gelöscht. „Alles löschen“ entfernt dazu Downloads, Hörverlauf und Hörstatistik.")
         }
         .navigationDestination(isPresented: $ueberMichOffen) { UeberMichView() }
         .navigationDestination(isPresented: $statistikOffen) { StatistikView() }

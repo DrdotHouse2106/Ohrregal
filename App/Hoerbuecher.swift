@@ -685,6 +685,8 @@ struct TrefferView: View {
     @State private var meldung: String?
     @State private var laeuft = false
     @State private var wunsch: Wunsch?
+    /// Das Hörbuch ist schon da: seine ID in Audiobookshelf, zum Hinspringen.
+    @State private var vorhanden: String?
 
     var body: some View {
         ScrollView {
@@ -742,6 +744,12 @@ struct TrefferView: View {
                 .padding(.top, 6)
 
                 if let meldung { Text(meldung).font(.callout).multilineTextAlignment(.center) }
+                if let vorhanden {
+                    NavigationLink(value: Ziel.hoerbuch(vorhanden)) {
+                        Label("Zum Hörbuch", systemImage: "book.fill").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent).controlSize(.large)
+                }
 
                 if let text = treffer.beschreibung, !text.isEmpty {
                     Text(text).font(.callout).foregroundStyle(Farben.textGedaempft).padding(.top)
@@ -789,8 +797,9 @@ struct TrefferView: View {
                 wunsch = w
                 meldung = "Du bekommst Bescheid, sobald es da ist."
                 await Benachrichtigungen.erlaubnisHolen()
-            case .schonVorhanden:
+            case .schonVorhanden(let id):
                 meldung = "Ist schon in deiner Bibliothek."
+                vorhanden = id
             }
         } catch {
             meldung = "Wünschen fehlgeschlagen: \(error.deutsch)"

@@ -114,6 +114,7 @@ struct Suchfeld: View {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(Farben.textGedaempft)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Eingabe löschen")
             }
         }
         .padding(10)

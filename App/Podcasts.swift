@@ -139,6 +139,7 @@ struct PodcastView: View {
             } label: {
                 Image(systemName: PodcastFavoriten.geteilt.ist(podcast.id) ? "star.fill" : "star")
             }
+            .accessibilityLabel(PodcastFavoriten.geteilt.ist(podcast.id) ? "Kein Lieblings-Podcast mehr" : "Als Lieblings-Podcast merken")
             Menu {
                 Picker("Nach einer Folge", selection: Binding(get: { richtung }, set: { richtung = $0; FolgenRichtung.setze($0, fuer: podcast.id) })) {
                     ForEach(FolgenRichtung.allCases, id: \.self) { Text($0.text).tag($0) }
@@ -146,6 +147,7 @@ struct PodcastView: View {
             } label: {
                 Image(systemName: "text.line.first.and.arrowtriangle.forward")
             }
+            .accessibilityLabel("Reihenfolge der Folgen")
         }
         .overlay {
             if let fehler, folgen.isEmpty {

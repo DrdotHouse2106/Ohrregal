@@ -417,6 +417,26 @@ public final class Player {
 
     public func pause() { pauseGrund = "app"; player.pause() }
 
+    /// Beendet die Wiedergabe ganz (beim Abmelden): Stelle melden, Sitzung schließen, Player leeren.
+    public func stoppen() {
+        statistikBuchen()
+        lauf += 1
+        pauseGrund = "abmelden"
+        player.pause()
+        beendeHoerbuch()
+        player.removeAllItems()
+        stellen = [:]
+        istHoerbuch = false
+        istRadio = false
+        warteschlange = []
+        folgenListe = []
+        spuren = []
+        kapitel = []
+        naechsterTeil = nil
+        anzeige = nil
+        nowPlaying()
+    }
+
     /// Warum zuletzt angehalten wurde (steht im Hörprotokoll beim Ereignis „pause“).
     @ObservationIgnored var pauseGrund: String?
     @ObservationIgnored private var gestartetUm = Date.distantPast

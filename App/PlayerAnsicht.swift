@@ -67,9 +67,11 @@ struct MiniPlayer: View {
                 Button { player.umschalten() } label: {
                     Image(systemName: player.spielt ? "pause.fill" : "play.fill").font(kompakt ? .title3 : .title2).frame(width: 44, height: 44)
                 }
+                .accessibilityLabel(player.spielt ? "Pause" : "Abspielen")
                 Button { player.weiter() } label: {
                     Image(systemName: player.istHoerbuch ? "goforward.30" : "forward.fill").font(.title3).frame(width: 36, height: 44)
                 }
+                .accessibilityLabel(player.istHoerbuch ? "30 Sekunden vor" : "Nächster Titel")
             }
             .foregroundStyle(Farben.text)
     }
@@ -96,6 +98,7 @@ struct VollPlayer: View {
             // Folgenbilder (aus der Datei, meist 16:9) ganz zeigen.
             Cover(url: player.anzeige?.cover, groesse: 300, ganz: player.anzeige?.cover?.isFileURL == true)
                 .shadow(color: .black.opacity(0.5), radius: 24, y: 10)
+                .accessibilityHidden(true)
             VStack(spacing: 4) {
                 // Lange Folgentitel (YouTube) ganz zeigen, notfalls etwas kleiner.
                 Text(player.anzeige?.titel ?? "").font(.title2.bold()).lineLimit(4).minimumScaleFactor(0.75).multilineTextAlignment(.center)
@@ -137,12 +140,15 @@ struct VollPlayer: View {
                 Button { player.zurueck() } label: {
                     Image(systemName: player.istHoerbuch ? "gobackward.15" : "backward.fill").font(.title)
                 }
+                .accessibilityLabel(player.istHoerbuch ? "15 Sekunden zurück" : "Vorheriger Titel")
                 Button { player.umschalten() } label: {
                     Image(systemName: player.spielt ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 72))
                 }
+                .accessibilityLabel(player.spielt ? "Pause" : "Abspielen")
                 Button { player.weiter() } label: {
                     Image(systemName: player.istHoerbuch ? "goforward.30" : "forward.fill").font(.title)
                 }
+                .accessibilityLabel(player.istHoerbuch ? "30 Sekunden vor" : "Nächster Titel")
             }
             .foregroundStyle(Farben.text)
             HStack {
@@ -154,6 +160,7 @@ struct VollPlayer: View {
                     } label: {
                         Text(tempoText(player.tempo)).font(.headline).frame(width: 60, height: 44)
                     }
+                    .accessibilityLabel("Geschwindigkeit " + tempoText(player.tempo))
                 }
                 if let titel = player.aktuell {
                     Button { Favoriten.geteilt.umschalten(titel, client) } label: {
@@ -161,15 +168,19 @@ struct VollPlayer: View {
                             .font(.title3).frame(width: 44, height: 44)
                             .foregroundStyle(Favoriten.geteilt.ist(titel) ? Farben.violett : Farben.text)
                     }
+                    .accessibilityLabel(Favoriten.geteilt.ist(titel) ? "Gefällt mir nicht mehr" : "Gefällt mir")
                     Button { songtextOffen = true } label: {
                         Image(systemName: "quote.bubble").font(.title3).frame(width: 44, height: 44)
                     }
+                    .accessibilityLabel("Songtext")
                     Button { warteschlangeOffen = true } label: {
                         Image(systemName: "list.bullet").font(.title3).frame(width: 44, height: 44)
                     }
+                    .accessibilityLabel("Warteschlange")
                     Menu { TitelMenue(titel: titel) } label: {
                         Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44)
                     }
+                    .accessibilityLabel("Mehr zum Titel")
                 }
                 Spacer()
                 AirPlayKnopf().frame(width: 44, height: 44)
@@ -191,6 +202,7 @@ struct VollPlayer: View {
                     }
                     .font(.title3).frame(minWidth: 44, minHeight: 44)
                 }
+                .accessibilityLabel("Schlaf-Timer")
             }
             .foregroundStyle(Farben.text)
             Spacer()
@@ -233,9 +245,9 @@ struct KapitelListe: View {
         NavigationStack {
             List {
                 // Schlafmarken der letzten Abende (Lesezeichen in Audiobookshelf).
-                if !marken.isEmpty {
+                if marken.contains(where: \.istSchlafmarke) {
                     Section("Schlafmarken") {
-                        ForEach(marken.reversed()) { m in
+                        ForEach(marken.filter(\.istSchlafmarke).reversed()) { m in
                             Button { player.springe(zu: m.time); schliessen() } label: {
                                 HStack {
                                     Text(m.title.replacingOccurrences(of: Schlafmarken.zeichen, with: "☾ "))
@@ -243,6 +255,22 @@ struct KapitelListe: View {
                                     Text(dauerText(Int(m.time))).font(.caption.monospacedDigit()).foregroundStyle(Farben.textGedaempft)
                                 }
                             }
+                        }
+                    }
+                }
+                // Eigene Lesezeichen (liegen in Audiobookshelf und gelten auf allen Geräten).
+                if player.hoerbuchItemId != nil {
+                    Section("Lesezeichen") {
+                        Button("Lesezeichen an dieser Stelle setzen", systemImage: "bookmark") { Task { await setzen() } }
+                        ForEach(marken.filter { !$0.istSchlafmarke }) { m in
+                            Button { player.springe(zu: m.time); schliessen() } label: {
+                                HStack {
+                                    Text(m.title)
+                                    Spacer()
+                                    Text(dauerText(Int(m.time))).font(.caption.monospacedDigit()).foregroundStyle(Farben.textGedaempft)
+                                }
+                            }
+                            .swipeActions { Button("Löschen", role: .destructive) { Task { await loeschen(m) } } }
                         }
                     }
                 }
@@ -261,15 +289,28 @@ struct KapitelListe: View {
                     }
                 }
             }
-            .task {
-                if let id = player.hoerbuchItemId, let abs = sitzung.hoerbuchClient {
-                    marken = ((try? await abs.lesezeichen(id)) ?? []).filter(\.istSchlafmarke)
-                }
-            }
+            .task { await laden() }
             .navigationTitle("Kapitel")
             .navigationBarTitleDisplayMode(.inline)
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private func laden() async {
+        guard let id = player.hoerbuchItemId, let abs = sitzung.hoerbuchClient else { return }
+        marken = (try? await abs.lesezeichen(id)) ?? marken
+    }
+
+    private func setzen() async {
+        guard let id = player.hoerbuchItemId, let abs = sitzung.hoerbuchClient else { return }
+        try? await abs.lesezeichenSetzen(id, zeit: player.zeit, titel: player.aktuellesKapitel?.title ?? "Lesezeichen")
+        await laden()
+    }
+
+    private func loeschen(_ m: Lesezeichen) async {
+        guard let abs = sitzung.hoerbuchClient else { return }
+        try? await abs.lesezeichenLoeschen(m.libraryItemId, zeit: m.time)
+        await laden()
     }
 }
 

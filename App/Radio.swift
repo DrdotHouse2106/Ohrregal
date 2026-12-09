@@ -135,6 +135,7 @@ struct SenderZeile: View {
                     Image(systemName: gemerkt ? "star.fill" : "star").foregroundStyle(Farben.blau)
                 }
                 .buttonStyle(.borderless)
+                .accessibilityLabel(gemerkt ? "Sender nicht mehr merken" : "Sender merken")
             }
         }
     }

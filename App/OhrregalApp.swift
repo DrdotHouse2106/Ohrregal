@@ -159,10 +159,24 @@ final class Sitzung {
         client = neu
     }
 
-    func abmelden() {
+    /// Meldet ganz ab: Wiedergabe stoppen und beide Zugänge von diesem iPhone löschen.
+    /// `datenLoeschen`: auch Downloads, Hörverlauf, Hörstatistik und das noch nicht gesendete Protokoll.
+    func abmelden(datenLoeschen: Bool = false) {
         let abs = hoerbuchClient, dienst = musikwunsch
         Task { await Benachrichtigungen.geraetAbmelden(abs, dienst) }
+        geteilterPlayer.stoppen()
+        Fernseher.geteilt.loslassen()
         Schluesselbund.loesche("navidrome")
+        Schluesselbund.loesche("audiobookshelf")
+        if datenLoeschen {
+            Offline.geteilt.loescheAlles()
+            Protokoll.geteilt.offeneVerwerfen()
+            Hoerverlauf.geteilt.loeschen()
+            Statistik.geteilt.loeschen()
+        }
+        geteilterPlayer.client = nil
+        geteilterPlayer.hoerbuchClient = nil
+        hoerbuchClient = nil
         client = nil
     }
 }
