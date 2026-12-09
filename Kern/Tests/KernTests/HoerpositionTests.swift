@@ -98,3 +98,80 @@ final class FernbedienungTests: XCTestCase {
         XCTAssertNil(Fernseher.Stand(nil))
     }
 }
+
+final class StatistikTests: XCTestCase {
+    private var kalender: Calendar {
+        var k = Calendar(identifier: .gregorian)
+        k.timeZone = TimeZone(identifier: "Europe/Berlin")!
+        k.firstWeekday = 2
+        return k
+    }
+
+    private func tag(_ jahr: Int, _ monat: Int, _ tag: Int) -> Date {
+        kalender.date(from: DateComponents(year: jahr, month: monat, day: tag, hour: 12))!
+    }
+
+    private func hoertag(_ sekunden: Double, kuenstler: String? = nil) -> Hoertag {
+        var t = Hoertag()
+        t.zaehle(sekunden, art: "musik", kuenstler: kuenstler)
+        return t
+    }
+
+    func testVerdichten() {
+        var t = Hoertag()
+        t.zaehle(600, art: "musik", kuenstler: "Lee")
+        t.zaehle(300, art: "musik", kuenstler: "Lee")
+        t.zaehle(1200, art: "hoerbuch", hoerbuch: "Das Buch", reihe: "Die Reihe")
+        t.zaehle(60, art: "podcast", podcast: "Der Podcast")
+        t.zaehle(0, art: "radio")
+        XCTAssertEqual(t.sekunden, 2160)
+        XCTAssertEqual(t.arten, ["musik": 900, "hoerbuch": 1200, "podcast": 60])
+        XCTAssertEqual(t.kuenstler, ["Lee": 900])
+        XCTAssertEqual(t.reihen, ["Die Reihe": 1200])
+        XCTAssertEqual(t.podcasts, ["Der Podcast": 60])
+    }
+
+    func testSummeUndMeiste() {
+        var zweiter = hoertag(100, kuenstler: "B")
+        zweiter.fertig = ["Das Buch"]
+        zweiter.titel = 2
+        let tage = ["2026-11-30": hoertag(500, kuenstler: "A"), "2026-12-01": zweiter, "2026-12-02": hoertag(200, kuenstler: "A"),
+                    "2025-12-02": hoertag(9000, kuenstler: "C")]
+        let dezember = Hoerauswertung.summe(tage, anfang: "2026-12")
+        XCTAssertEqual(dezember.sekunden, 300)
+        XCTAssertEqual(dezember.titel, 2)
+        XCTAssertEqual(dezember.fertig, ["Das Buch"])
+        let jahr = Hoerauswertung.summe(tage, anfang: "2026")
+        XCTAssertEqual(Hoerauswertung.meiste(jahr.kuenstler).map(\.name), ["A", "B"])
+        XCTAssertEqual(Hoerauswertung.meiste(jahr.kuenstler).first?.sekunden, 700)
+        XCTAssertEqual(Hoerauswertung.meiste(Hoerauswertung.summe(tage).kuenstler, 1).map(\.name), ["C"])
+    }
+
+    func testWochenUndMonate() {
+        // Der 9.12.2026 ist ein Mittwoch; die Woche beginnt am Montag, 7.12.
+        let tage = ["2026-12-07": hoertag(100), "2026-12-09": hoertag(200), "2026-12-06": hoertag(400), "2026-11-15": hoertag(50)]
+        let wochen = Hoerauswertung.wochen(tage, bis: tag(2026, 12, 9), anzahl: 3, kalender: kalender)
+        XCTAssertEqual(wochen.map(\.sekunden), [0, 400, 300])
+        XCTAssertEqual(Hoerauswertung.schluessel(wochen[2].beginn, kalender), "2026-12-07")
+        let monate = Hoerauswertung.monate(tage, bis: tag(2026, 12, 9), anzahl: 3, kalender: kalender)
+        XCTAssertEqual(monate.map(\.sekunden), [0, 50, 700])
+    }
+
+    func testTageInFolge() {
+        let tage = ["2026-12-09": hoertag(30), "2026-12-08": hoertag(600), "2026-12-07": hoertag(600), "2026-12-05": hoertag(600),
+                    "2026-03-01": hoertag(90), "2026-03-02": hoertag(90), "2026-03-03": hoertag(90)]
+        // Heute lief noch zu wenig: Die Folge zählt bis gestern.
+        XCTAssertEqual(Hoerauswertung.tageInFolge(tage, bis: tag(2026, 12, 9), kalender: kalender), 2)
+        XCTAssertEqual(Hoerauswertung.tageInFolge(tage, bis: tag(2026, 12, 8), kalender: kalender), 2)
+        XCTAssertEqual(Hoerauswertung.tageInFolge(tage, bis: tag(2026, 12, 11), kalender: kalender), 0)
+        XCTAssertEqual(Hoerauswertung.laengsteFolge(tage, jahr: 2026, kalender: kalender), 3)
+    }
+
+    /// Ältere Dateien ohne neue Felder bleiben lesbar.
+    func testLesenOhneFelder() throws {
+        let t = try JSONDecoder().decode(Hoertag.self, from: Data(#"{"arten":{"musik":120}}"#.utf8))
+        XCTAssertEqual(t.sekunden, 120)
+        XCTAssertEqual(t.titel, 0)
+        XCTAssertEqual(try JSONDecoder().decode(Hoertag.self, from: JSONEncoder().encode(t)), t)
+    }
+}

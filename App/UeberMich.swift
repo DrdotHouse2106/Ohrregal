@@ -21,6 +21,7 @@ struct UeberMichView: View {
                 LabeledContent("Ereignisse auf dem Server", value: "\(gesamt)")
                 LabeledContent("Noch auf diesem iPhone", value: "\(Protokoll.geteilt.offenAnzahl)")
                 LabeledContent("Hörverlauf für Mixe (nur hier)", value: "\(Hoerverlauf.geteilt.ereignisse.count)")
+                LabeledContent("Hörstatistik (nur hier)", value: "\(Statistik.geteilt.tage.count) Tage")
             }
             Section {
                 Text(letzterVersuch ?? "Noch kein Sendeversuch.").font(.caption).foregroundStyle(Farben.textGedaempft)

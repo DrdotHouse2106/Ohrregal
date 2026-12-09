@@ -60,6 +60,7 @@ enum Ziel: Hashable {
     /// Ohrwurm, optional gleich mit Künstlersuche
     case ohrwurm(String)
     case ohrwurmKuenstler(String, String)
+    case jahresrueckblick(Int)
 
     @ViewBuilder var ansicht: some View {
         switch self {
@@ -86,6 +87,7 @@ enum Ziel: Hashable {
         case .podcastSuche: PodcastSucheView()
         case .ohrwurm(let text): OhrwurmView(text: text)
         case .ohrwurmKuenstler(let id, let name): OhrwurmKuenstlerView(id: id, name: name)
+        case .jahresrueckblick(let jahr): JahresrueckblickView(jahr: jahr)
         }
     }
 }

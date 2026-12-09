@@ -149,6 +149,7 @@ public final class Player {
 
     public func spiele(_ titel: [Titel], ab start: Int = 0, quelle: String? = nil, zeit: Double = 0) {
         guard let client, !titel.isEmpty else { return }
+        statistikBuchen()
         lauf += 1
         naechsterTeil = nil
         folgenListe = []
@@ -169,6 +170,7 @@ public final class Player {
     /// Internetradio: ein endloser Stream ohne Warteschlange.
     public func spiele(sender: Sender) {
         guard let url = URL(string: sender.streamUrl) else { return }
+        statistikBuchen()
         lauf += 1
         naechsterTeil = nil
         beendeHoerbuch()
@@ -209,6 +211,7 @@ public final class Player {
     private func starte(id: String, titel: String, autor: String, hoerbuch: Hoerbuch? = nil, folge: String? = nil, datum: Date? = nil,
                         ab stelle: Double? = nil) async {
         guard let abs = hoerbuchClient else { return }
+        statistikBuchen()
         lauf += 1
         let nummer = lauf
         fehler = nil
@@ -255,6 +258,14 @@ public final class Player {
             kapitel = neu?.chapters ?? offline?.kapitel ?? []
             spuren = dateien
             podcastName = folge != nil ? autor : nil
+            // Reihe für die Hörstatistik (steht nur in der vollen Form des Hörbuchs).
+            reihe = nil
+            if folge == nil {
+                Task {
+                    let name = (try? await abs.hoerbuch(id))?.media.metadata.reihen.first?.name
+                    if nummer == lauf { reihe = name }
+                }
+            }
             // Bei Folgen das Datum dazu („Lee · 7. Nov.“), auch auf Sperrbildschirm und CarPlay.
             let mitDatum = ([autor] + [datum.map(Self.datumText)].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: " · ")
             anzeige = Anzeige(titel: folge != nil ? titel : neu?.displayTitle ?? titel, untertitel: folge != nil ? mitDatum : neu?.displayAuthor ?? autor,
@@ -575,6 +586,8 @@ public final class Player {
         zeit = spuren[i].start + (sekunden.isFinite ? sekunden : 0)
         if let letzte = stellen.values.max(), letzte < i + 3, letzte + 1 < spuren.count { haengeAn(ab: letzte + 1) }
         guard !istHoerbuch else { zeitInfo(); return }
+        // Die Hörzeit bis hierher gehört noch zum vorherigen Titel.
+        if index != i { statistikBuchen() }
         index = i
         if let titel = aktuell {
             if letzterStart != "\(i)|\(titel.id)" {
@@ -636,6 +649,8 @@ public final class Player {
         let seit = letzterTick.map { jetzt.timeIntervalSince($0) } ?? 0
         letzterTick = jetzt
         guard seit > 0, seit < 2 else { return }
+        gezaehlt += seit
+        if gezaehlt >= 60 { statistikBuchen() }
         if istHoerbuch {
             gehoertSeitSync += seit
             if gehoertSeitSync >= 15 { synchronisiere() }
@@ -643,6 +658,23 @@ public final class Player {
     }
 
     @ObservationIgnored private var letzterTick: Date?
+
+    // MARK: Hörstatistik
+
+    /// Hörzeit, die noch nicht in der Statistik steht.
+    @ObservationIgnored private var gezaehlt = 0.0
+    /// Reihe des laufenden Hörbuchs.
+    @ObservationIgnored private var reihe: String?
+
+    /// Bucht die angesammelte Hörzeit auf das, was gerade läuft: jede Minute, beim Anhalten und vor jedem Wechsel.
+    private func statistikBuchen() {
+        guard gezaehlt > 0 else { return }
+        let buch = istHoerbuch && folgeId == nil
+        Statistik.geteilt.zaehle(gezaehlt, art: istRadio ? "radio" : protokollArt, kuenstler: aktuell?.artist,
+                                 hoerbuch: buch ? anzeige?.titel : nil, reihe: buch ? reihe : nil,
+                                 podcast: istHoerbuch && !buch ? podcastName : nil)
+        gezaehlt = 0
+    }
 
     private func laeuftGeaendert(_ laeuft: Bool) {
         let amEnde = istHoerbuch && spur == spuren.count - 1 && dauer > 0 && zeit >= dauer - 2
@@ -660,7 +692,7 @@ public final class Player {
             // Schlaf-Timer in der Pause abgelaufen: nur löschen, nicht gleich wieder anhalten (und keine Schlafmarke).
             if let um = schlafenUm, um <= Date() { schlafenUm = nil; player.volume = 1 }
         }
-        if !laeuft { letzterTick = nil }
+        if !laeuft { letzterTick = nil; statistikBuchen() }
         spielt = laeuft
         // Hält der Player in der letzten Datei knapp vor Schluss an, ist das das Ende (falls keine Meldung kam).
         if !laeuft, amEnde, !schlafPause {
@@ -679,6 +711,7 @@ public final class Player {
         guard let client, warteschlange.indices.contains(i) else { return }
         let titel = warteschlange[i]
         Hoerverlauf.geteilt.merke(titel, uebersprungen: false)
+        Statistik.geteilt.titelGehoert()
         Protokoll.geteilt.merke("ende", titel: titel, position: Double(titel.duration ?? 0))
         Task { try? await client.scrobble(titel.id, fertig: true) }
     }
@@ -721,6 +754,8 @@ public final class Player {
         guard !endeGemeldet, let abs = hoerbuchClient, let id = hoerbuchId else { return }
         endeGemeldet = true
         let folge = folgeId, naechste = naechsteFolge, podcastTitel = podcastName ?? anzeige?.untertitel ?? ""
+        statistikBuchen()
+        if folge == nil, let name = anzeige?.titel { Statistik.geteilt.fertig(hoerbuch: name) }
         Protokoll.geteilt.merke("ende", art: folge != nil ? "podcast" : "hoerbuch", position: dauer, dauer: dauer,
                                 id: folge ?? id, name: anzeige?.titel, urheber: podcastTitel)
         synchronisiere(schliessen: true)
