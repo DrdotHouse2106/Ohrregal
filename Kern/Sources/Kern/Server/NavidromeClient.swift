@@ -39,8 +39,19 @@ public struct NavidromeClient: Sendable {
     }
 
     func hole(_ methode: String, _ parameter: [String: String] = [:], mehrfach: [(String, String)] = []) async throws -> Antwort {
-        let (daten, _) = try await URLSession.shared.data(from: adresse(methode, parameter, mehrfach: mehrfach))
-        return try Self.lies(daten)
+        var anfrage = URLRequest(url: adresse(methode, parameter, mehrfach: mehrfach))
+        anfrage.timeoutInterval = 30
+        let (daten, antwort) = try await URLSession.shared.data(for: anfrage)
+        do {
+            return try Self.lies(daten)
+        } catch let fehler as ServerFehler {
+            throw fehler
+        } catch {
+            // Keine Antwort von Navidrome (z. B. Fehlerseite des Proxys): den Status nennen statt eines Dekodierfehlers.
+            let code = (antwort as? HTTPURLResponse)?.statusCode ?? 0
+            throw ServerFehler((200..<300).contains(code) ? "Der Server hat unverständlich geantwortet. Ist das die Adresse von Navidrome?"
+                : "Der Musikserver meldet Fehler \(code). Bitte später noch einmal versuchen.")
+        }
     }
 
     static func lies(_ daten: Data) throws -> Antwort {

@@ -93,9 +93,13 @@ public final class Offline {
         var stellen: [OffeneStelle]?
     }
 
+    private static let schreiber = DispatchQueue(label: "offline-index")
+
+    /// Geschrieben wird nebenbei und der Reihe nach: Die Hörstelle wird alle 15 Sekunden gemerkt.
     private func speichern() {
         let index = Index(hoerbuecher: hoerbuecher, titel: titel, wartend: Array(wartendeTitel.values), stellen: Array(stellen.values))
-        try? JSONEncoder().encode(index).write(to: Self.ordner.appending(path: "index.json"), options: .atomic)
+        guard let daten = try? JSONEncoder().encode(index) else { return }
+        Self.schreiber.async { try? daten.write(to: Self.ordner.appending(path: "index.json"), options: .atomic) }
     }
 
     // MARK: Abfragen
@@ -148,7 +152,11 @@ public final class Offline {
     }
 
     public func lade(hoerbuch: Hoerbuch, _ abs: AudiobookshelfClient, automatisch: Bool = false) async throws {
-        guard !hoerbuecher.contains(where: { $0.id == hoerbuch.id }) else { return }
+        if let da = hoerbuecher.first(where: { $0.id == hoerbuch.id }) {
+            // Schon vorgemerkt, aber hängen geblieben (App beendet, Datei gescheitert): die fehlenden Dateien holen.
+            if fortschritt["h:\(da.id)"] == nil { try await ladeFehlende(da, abs, laufend: await laufendeAufgaben()) }
+            return
+        }
         let voll = try await abs.dateien(hoerbuch.id)
         guard !voll.dateien.isEmpty else { throw ServerFehler("Das Hörbuch hat keine Dateien.") }
         var start = 0.0
@@ -169,6 +177,63 @@ public final class Offline {
             let aufgabe = sitzung.downloadTask(with: anfrage)
             aufgabe.taskDescription = "h|\(hoerbuch.id)|\(d.name)"
             aufgabe.resume()
+        }
+    }
+
+    /// Beschreibungen der Downloads, die iOS noch bearbeitet.
+    private func laufendeAufgaben() async -> Set<String> {
+        await withCheckedContinuation { fortsetzung in
+            sitzung.getAllTasks { aufgaben in
+                fortsetzung.resume(returning: Set(aufgaben.filter { $0.state == .running || $0.state == .suspended }.compactMap(\.taskDescription)))
+            }
+        }
+    }
+
+    private func fehlend(_ h: OfflineHoerbuch) -> [OfflineHoerbuch.Datei] {
+        h.dateien.filter { !FileManager.default.fileExists(atPath: Self.pfad(h, $0).path) }
+    }
+
+    /// Hängen gebliebene Downloads fortsetzen, z. B. nachdem die App beendet wurde. Beim Start der App aufrufen.
+    public func haengendeFortsetzen(_ abs: AudiobookshelfClient) async {
+        let laufend = await laufendeAufgaben()
+        for h in hoerbuecher where !fehlend(h).isEmpty {
+            if h.podcast == nil {
+                try? await ladeFehlende(h, abs, laufend: laufend)
+            } else if !laufend.contains(where: { $0.hasPrefix("h|\(h.id)|") }) {
+                // Folgen holt der Podcast-Abgleich neu.
+                loesche(hoerbuch: h.id)
+            }
+        }
+    }
+
+    /// Fordert nur die Dateien neu an, die fehlen und nicht gerade geladen werden.
+    private func ladeFehlende(_ h: OfflineHoerbuch, _ abs: AudiobookshelfClient, laufend: Set<String>) async throws {
+        guard !fehlend(h).isEmpty else { return }
+        let voll = try await abs.dateien(h.id)
+        // Hat sich das Hörbuch auf dem Server geändert, passt die Aufteilung nicht mehr.
+        guard voll.dateien.count == h.dateien.count else {
+            loesche(hoerbuch: h.id)
+            throw ServerFehler("Das Hörbuch hat sich auf dem Server geändert. Bitte noch einmal laden.")
+        }
+        for (d, quelle) in zip(h.dateien, voll.dateien) {
+            let beschreibung = "h|\(h.id)|\(d.name)"
+            guard !FileManager.default.fileExists(atPath: Self.pfad(h, d).path), !laufend.contains(beschreibung) else { continue }
+            var anfrage = URLRequest(url: try await abs.dateiURL("/api/items/\(h.id)/file/\(quelle.ino)"))
+            anfrage.allowsCellularAccess = !nurWLAN
+            let aufgabe = sitzung.downloadTask(with: anfrage)
+            aufgabe.taskDescription = beschreibung
+            aufgabe.resume()
+        }
+        if fortschritt["h:\(h.id)"] == nil { meldeFortschritt("h|\(h.id)|\(h.dateien[0].name)", 0) }
+    }
+
+    /// Läuft für ein unvollständiges Hörbuch nichts mehr, verschwindet die Ladeanzeige; „Aufs iPhone laden“ setzt dann fort.
+    private func pruefeHaenger(_ id: String) {
+        Task {
+            let laufend = await laufendeAufgaben()
+            guard let h = hoerbuecher.first(where: { $0.id == id }), !fehlend(h).isEmpty,
+                  !laufend.contains(where: { $0.hasPrefix("h|\(id)|") }) else { return }
+            fortschritt["h:\(id)"] = nil
         }
     }
 
@@ -343,6 +408,8 @@ public final class Offline {
         } else if let h = hoerbuecher.first(where: { $0.id == teile[1] }),
                   h.dateien.allSatisfy({ FileManager.default.fileExists(atPath: Self.pfad(h, $0).path) }) {
             fortschritt["h:\(teile[1])"] = nil
+        } else {
+            pruefeHaenger(teile[1])
         }
         speichern()
     }
@@ -354,8 +421,12 @@ public final class Offline {
             wartendeTitel[teile[1]] = nil
             fortschritt["t:\(teile[1])"] = nil
             speichern()
-        } else {
+        } else if hoerbuecher.first(where: { $0.id == teile[1] })?.podcast != nil {
+            // Einzelne Folge: weg damit, der Podcast-Abgleich holt sie neu.
             loesche(hoerbuch: teile[1])
+        } else {
+            // Hörbuch: Die fertigen Dateien bleiben, nur die gescheiterte fehlt noch.
+            pruefeHaenger(teile[1])
         }
     }
 }

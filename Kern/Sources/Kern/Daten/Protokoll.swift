@@ -72,7 +72,7 @@ public final class Protokoll {
         e.geraet = geraet
         e.ausgabe = Self.ausgabe
         offen.append(e)
-        if offen.count > 20_000 { offen.removeFirst(offen.count - 20_000) }
+        if offen.count > hoechstens { offen.removeFirst(offen.count - hoechstens) }
         speichern()
         if offen.count >= 10 { Task { await abschicken() } }
     }
@@ -112,8 +112,31 @@ public final class Protokoll {
         }
     }
 
+    /// So viele Ereignisse bleiben höchstens liegen. Ohne eigenen Dienst wird nie gesendet; dann reicht ein kleiner Rest.
+    public var hoechstens = 20_000 {
+        didSet { if offen.count > hoechstens { offen.removeFirst(offen.count - hoechstens); speichern() } }
+    }
+
+    private var ungesichert = false
+    private static let schreiber = DispatchQueue(label: "protokoll")
+
+    /// Nicht bei jedem Ereignis die ganze Datei schreiben: gesammelt nach ein paar Sekunden und nebenbei.
     private func speichern() {
-        try? JSONEncoder().encode(offen).write(to: datei, options: .atomic)
+        guard !ungesichert else { return }
+        ungesichert = true
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            sichern()
+        }
+    }
+
+    /// Sofort schreiben, z. B. wenn die App in den Hintergrund geht.
+    public func sichern() {
+        guard ungesichert else { return }
+        ungesichert = false
+        guard let daten = try? JSONEncoder().encode(offen) else { return }
+        let datei = datei
+        Self.schreiber.async { try? daten.write(to: datei, options: .atomic) }
     }
 
     static var ausgabe: String? {

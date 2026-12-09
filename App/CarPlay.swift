@@ -204,7 +204,9 @@ final class CarPlayDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
                 })
             }, liste: alben.map { albumEintrag($0, client) }))
         }
-        liste.updateSections([CPListSection(items: oben), CPListSection(items: zeilen)])
+        // Nichts gekommen: vermutlich kein Netz. Antippen lädt neu.
+        let hinweis = zeilen.isEmpty ? [neuLaden { [weak self] in await self?.fuelleStart(liste, client) }] : []
+        liste.updateSections([CPListSection(items: oben + hinweis), CPListSection(items: zeilen)])
     }
 
     /// Zeile mit Covern; die Bilder werden geladen, bevor die Zeile erscheint.
@@ -249,8 +251,11 @@ final class CarPlayDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         var sender = MeineSender.geteilt.liste
         if geteilteSitzung.dienstDa, let dienst = geteilteSitzung.musikwunsch, let antwort = try? await dienst.sender(), antwort.eingerichtet {
             sender += antwort.liste.map(\.sender)
-        } else {
-            sender += (try? await client.sender()) ?? []
+        } else if let vomServer = try? await client.sender() {
+            sender += vomServer
+        } else if sender.isEmpty {
+            liste.updateSections([CPListSection(items: [neuLaden { [weak self] in await self?.fuelleRadio(liste, client) }])])
+            return
         }
         let eintraege = sender.map { s in
             let e = abspielen(s.name, nil, bild: s.bild.flatMap(URL.init(string:))) { geteilterPlayer.spiele(sender: s) }
@@ -263,6 +268,13 @@ final class CarPlayDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
 
     @MainActor private func fuelleMusik(_ liste: CPListTemplate, _ client: NavidromeClient) {
         liste.updateSections([CPListSection(items: [
+            // Liegt auf dem iPhone und spielt auch ohne Netz.
+            ordner("Geladen", symbol: "arrow.down.circle") { [self] in
+                let titel = Offline.geteilt.titel
+                return titel.enumerated().map { i, t in
+                    abspielen(t.title, t.artist, bild: client.coverURL(t.coverArt, groesse: 200)) { geteilterPlayer.spiele(titel, ab: i, quelle: "CarPlay: Geladen") }
+                }
+            },
             ordner("Playlists", symbol: "music.note.list") { [self] in
                 ((try? await client.playlists()) ?? []).map { p in
                     abspielen(p.name, "\(p.songCount ?? 0) Titel", bild: client.coverURL(p.coverArt, groesse: 200)) {
@@ -286,15 +298,34 @@ final class CarPlayDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     }
 
     @MainActor private func fuelleHoerbuecher(_ liste: CPListTemplate, _ abs: AudiobookshelfClient) async {
-        let angefangen = ((try? await abs.angefangen()) ?? []).map { h in
-            abspielen(h.titel, h.autor, bild: abs.coverURL(h.id)) { await geteilterPlayer.spiele(hoerbuch: h) }
+        // Geladenes zuerst und sofort: Es spielt auch ohne Netz.
+        let offline = Offline.geteilt
+        let geladen = offline.hoerbuecher.filter { offline.hoerbuch($0.id) != nil }.map { h in
+            abspielen(h.titel, h.autor, bild: h.podcast == nil ? abs.coverURL(h.id, breite: 200) : nil) { await geteilterPlayer.spiele(geladenes: h) }
         }
-        var bereiche = [CPListSection(items: angefangen, header: "Weiterhören", sectionIndexTitle: nil)]
-        let bibliotheken = (try? await abs.bibliotheken()) ?? []
+        var bereiche = [CPListSection(items: geladen, header: "Geladen", sectionIndexTitle: nil)]
+        liste.updateSections(bereiche.filter { !$0.items.isEmpty })
+        guard let bibliotheken = try? await abs.bibliotheken() else {
+            bereiche.append(CPListSection(items: [neuLaden { [weak self] in await self?.fuelleHoerbuecher(liste, abs) }]))
+            liste.updateSections(bereiche.filter { !$0.items.isEmpty })
+            return
+        }
+        let angefangen = ((try? await abs.angefangen()) ?? []).map { h in
+            abspielen(h.titel, h.autor, bild: abs.coverURL(h.id, breite: 200)) { await geteilterPlayer.spiele(hoerbuch: h) }
+        }
+        bereiche.append(CPListSection(items: angefangen, header: "Weiterhören", sectionIndexTitle: nil))
         bereiche.append(CPListSection(items: bibliotheken.map { b in
             ordner(b.name, symbol: "books.vertical") { [self] in
-                ((try? await abs.hoerbuecher(in: b.id, seite: 0)) ?? []).map { h in
-                    abspielen(h.titel, h.autor, bild: abs.coverURL(h.id)) { await geteilterPlayer.spiele(hoerbuch: h) }
+                // Seitenweise, bis alles da ist oder CarPlay nicht mehr anzeigt.
+                var alle: [Hoerbuch] = []
+                var seite = 0
+                while alle.count < CPListTemplate.maximumItemCount, let teil = try? await abs.hoerbuecher(in: b.id, seite: seite), !teil.isEmpty {
+                    alle += teil
+                    seite += 1
+                    if teil.count < 60 { break }
+                }
+                return alle.map { h in
+                    abspielen(h.titel, h.autor, bild: abs.coverURL(h.id, breite: 200)) { await geteilterPlayer.spiele(hoerbuch: h) }
                 }
             }
         }, header: "Bibliotheken", sectionIndexTitle: nil))
@@ -320,9 +351,22 @@ final class CarPlayDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
             }
         }
         if let bild {
-            Task {
-                guard let (daten, _) = try? await URLSession.shared.data(from: bild), let b = UIImage(data: daten) else { return }
+            // Über den Bildlader: höchstens vier Abrufe gleichzeitig, sonst bremst Navidrome bei langen Listen.
+            Task { @MainActor in
+                guard let daten = await Bildlader.geteilt.daten(bild), let b = UIImage(data: daten) else { return }
                 eintrag.setImage(b)
+            }
+        }
+        return eintrag
+    }
+
+    /// Eintrag, wenn der Server nicht antwortet: Antippen lädt die Liste neu.
+    @MainActor private func neuLaden(_ aktion: @escaping @MainActor () async -> Void) -> CPListItem {
+        let eintrag = CPListItem(text: "Keine Verbindung zum Server", detailText: "Antippen zum Neuladen")
+        eintrag.handler = { _, fertig in
+            Task { @MainActor in
+                await aktion()
+                fertig()
             }
         }
         return eintrag
@@ -333,7 +377,8 @@ final class CarPlayDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         let eintrag = CPListItem(text: text, detailText: nil, image: UIImage(systemName: symbol), accessoryImage: nil, accessoryType: .disclosureIndicator)
         eintrag.handler = { [weak self] _, fertig in
             Task { @MainActor in
-                let eintraege = Array(await inhalt().prefix(CPListTemplate.maximumItemCount))
+                var eintraege = Array(await inhalt().prefix(CPListTemplate.maximumItemCount))
+                if eintraege.isEmpty { eintraege = [CPListItem(text: "Nichts gefunden", detailText: "Leer, oder der Server ist gerade nicht erreichbar.")] }
                 let liste = CPListTemplate(title: text, sections: [CPListSection(items: eintraege)])
                 self?.steuerung?.pushTemplate(liste, animated: true, completion: nil)
                 fertig()

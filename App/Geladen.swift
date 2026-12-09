@@ -102,6 +102,9 @@ struct GeladenView: View {
                                 Text(h.titel).lineLimit(1)
                                 if let anteil = offline.laedt("h:\(h.id)") {
                                     ProgressView(value: anteil)
+                                } else if offline.hoerbuch(h.id) == nil {
+                                    Text("Nicht vollständig geladen. Öffnen und „Aufs iPhone laden“ antippen.")
+                                        .font(.caption).foregroundStyle(.orange)
                                 } else {
                                     Text([h.autor, stundenText(h.dauer)].filter { !$0.isEmpty }.joined(separator: " · "))
                                         .font(.caption).foregroundStyle(Farben.textGedaempft)

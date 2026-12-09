@@ -207,6 +207,11 @@ public final class Player {
         await starte(id: podcast, titel: h.titel, autor: h.autor, folge: h.id)
     }
 
+    /// Geladenes Hörbuch oder geladene Folge (aus „Geladen“, auch ohne Verbindung zum Server).
+    public func spiele(geladenes h: OfflineHoerbuch) async {
+        if h.podcast != nil { await spiele(geladeneFolge: h) } else { await starte(id: h.id, titel: h.titel, autor: h.autor) }
+    }
+
     /// `ab`: feste Stelle statt der von Audiobookshelf (z. B. beim Zurückholen vom Fernseher).
     private func starte(id: String, titel: String, autor: String, hoerbuch: Hoerbuch? = nil, folge: String? = nil, datum: Date? = nil,
                         ab stelle: Double? = nil) async {
@@ -269,7 +274,7 @@ public final class Player {
             // Bei Folgen das Datum dazu („Lee · 7. Nov.“), auch auf Sperrbildschirm und CarPlay.
             let mitDatum = ([autor] + [datum.map(Self.datumText)].compactMap { $0 }).filter { !$0.isEmpty }.joined(separator: " · ")
             anzeige = Anzeige(titel: folge != nil ? titel : neu?.displayTitle ?? titel, untertitel: folge != nil ? mitDatum : neu?.displayAuthor ?? autor,
-                              cover: folge.flatMap { FolgenBild.vorhanden($0) } ?? abs.coverURL(id), dauer: neu?.duration ?? offline?.dauer ?? 0)
+                              cover: folge.flatMap { FolgenBild.vorhanden($0) } ?? abs.coverURL(id, breite: 1000), dauer: neu?.duration ?? offline?.dauer ?? 0)
             // Eigenes Bild der Folge (steckt in der Datei) erst holen, wenn der Ton läuft: Der zweite Abruf derselben
             // Datei bremst sonst den Start.
             if let folge, FolgenBild.vorhanden(folge) == nil, let quelle = dateien.first?.url { bildOffen = (folge, quelle) }

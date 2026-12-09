@@ -23,9 +23,13 @@ public final class AudiobookshelfClient {
         anfrage.httpMethod = "POST"
         anfrage.setValue("application/json", forHTTPHeaderField: "Content-Type")
         anfrage.httpBody = try JSONSerialization.data(withJSONObject: ["username": benutzer, "password": passwort])
+        anfrage.timeoutInterval = Self.warten
         let (daten, antwort) = try await URLSession.shared.data(for: anfrage)
-        guard (antwort as? HTTPURLResponse)?.statusCode == 200 else {
-            throw ServerFehler("Audiobookshelf: Benutzername oder Passwort falsch.")
+        let code = (antwort as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else {
+            // Nur 401 heißt „falsches Passwort“; alles andere ist der Server oder die Adresse.
+            throw ServerFehler(code == 401 ? "Audiobookshelf: Benutzername oder Passwort falsch."
+                : code == 404 ? "Audiobookshelf wurde unter dieser Adresse nicht gefunden." : "Audiobookshelf meldet Fehler \(code). Bitte später noch einmal versuchen.")
         }
         struct Login: Decodable {
             struct Benutzer: Decodable { let token: String?; let accessToken: String? }
@@ -45,12 +49,16 @@ public final class AudiobookshelfClient {
 
     func adresse(_ pfad: String) -> URL { URL(string: server.absoluteString + pfad)! }
 
+    /// Sekunden ohne Antwort, nach denen eine Anfrage aufgibt (iOS wartet sonst eine Minute).
+    static let warten: TimeInterval = 30
+
     /// Anfrage mit Token. Bei 401 wird genau einmal neu angemeldet, nie in einer Schleife.
     func sende(_ pfad: String, methode: String = "GET", json: [String: Any]? = nil) async throws -> (Data, Int) {
         for versuch in 0..<2 {
             let aktuell = try await aktuellesToken()
             var anfrage = URLRequest(url: adresse(pfad))
             anfrage.httpMethod = methode
+            anfrage.timeoutInterval = Self.warten
             anfrage.setValue("Bearer \(aktuell)", forHTTPHeaderField: "Authorization")
             if let json {
                 anfrage.httpBody = try JSONSerialization.data(withJSONObject: json)
@@ -347,8 +355,9 @@ public final class AudiobookshelfClient {
     }
 
     /// `stand` (updatedAt) macht die Adresse neu, wenn sich das Cover ändert; sonst zeigt iOS das alte aus dem Zwischenspeicher.
-    public func coverURL(_ id: String, stand: Double? = nil) -> URL? {
-        token.map { adresse("/api/items/\(id)/cover?token=\($0)" + (stand.map { "&ts=\(Int($0))" } ?? "")) }
+    /// `breite` in Pixeln: Audiobookshelf verkleinert selbst; das Original hat oft mehrere Megabyte.
+    public func coverURL(_ id: String, stand: Double? = nil, breite: Int = 600) -> URL? {
+        token.map { adresse("/api/items/\(id)/cover?token=\($0)&width=\(breite)" + (stand.map { "&ts=\(Int($0))" } ?? "")) }
     }
 
     // MARK: Wiedergabe

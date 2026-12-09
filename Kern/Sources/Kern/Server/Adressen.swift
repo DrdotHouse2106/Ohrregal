@@ -22,6 +22,7 @@ extension Error {
     /// Verständliche deutsche Meldung mit Lösungsvorschlag für Verbindungsfehler.
     public var deutsch: String {
         if let fehler = self as? ServerFehler { return fehler.errorDescription ?? "Unbekannter Fehler." }
+        if self is DecodingError { return "Der Server hat unverständlich geantwortet. Bitte später noch einmal versuchen." }
         guard let fehler = self as? URLError else { return localizedDescription }
         switch fehler.code {
         case .appTransportSecurityRequiresSecureConnection:

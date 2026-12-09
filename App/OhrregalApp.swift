@@ -81,6 +81,10 @@ final class Sitzung {
             dienstDa = status?.ok ?? false
             ohrwurmDa = dienstDa && status?.ohrwurm == true
             lidarrDa = dienstDa && status?.lidarr == true
+            // Ohne eigenen Dienst wird das Hörprotokoll nie gesendet: Dann bleibt nur ein kleiner Rest liegen.
+            let d = UserDefaults.standard
+            if dienstDa || d.bool(forKey: "dienstDa") { d.set(true, forKey: "dienstWarDa") }
+            Protokoll.geteilt.hoechstens = d.bool(forKey: "dienstWarDa") ? 20_000 : 2_000
             UserDefaults.standard.set(dienstDa, forKey: "dienstDa")
             UserDefaults.standard.set(ohrwurmDa, forKey: "ohrwurmDa")
             UserDefaults.standard.set(lidarrDa, forKey: "lidarrDa")
@@ -124,7 +128,13 @@ final class Sitzung {
         hoerbuchClient = AudiobookshelfClient(server: url, benutzer: benutzer.trimmingCharacters(in: .whitespacesAndNewlines),
                                               passwort: passwort.trimmingCharacters(in: .newlines))
         // Offline gehörte Stellen nachtragen, sobald der Server erreichbar ist.
-        if let abs = hoerbuchClient { Task { await Offline.geteilt.nachtragen(abs) } }
+        // Dazu Downloads fortsetzen, die hängen geblieben sind (z. B. weil die App beendet wurde).
+        if let abs = hoerbuchClient {
+            Task {
+                await Offline.geteilt.nachtragen(abs)
+                await Offline.geteilt.haengendeFortsetzen(abs)
+            }
+        }
     }
 
     /// Nur für die App-Store-Bildschirmfotos im Simulator (Startargument `-demoPasswort`).
@@ -229,7 +239,14 @@ struct Hauptansicht: View {
         // Spielt das iPhone wieder selbst, ist es keine Fernbedienung mehr.
         .onChange(of: player.spielt) { if player.spielt { Fernseher.geteilt.loslassen() } }
         .onChange(of: sitzung.sprung) { springen() }
-        .onChange(of: phase) { if phase == .background { Task { await Protokoll.geteilt.abschicken() } } }
+        .onChange(of: phase) {
+            guard phase == .background else { return }
+            Protokoll.geteilt.sichern()
+            Task {
+                await Protokoll.geteilt.abschicken()
+                Protokoll.geteilt.sichern()
+            }
+        }
         .onAppear { springen() }
         .task(id: client.adresse("ping")) {
             player.client = client

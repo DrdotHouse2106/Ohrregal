@@ -113,30 +113,20 @@ struct HoerbuecherView: View {
 
     private func laden(_ abs: AudiobookshelfClient, neu nachladen: Bool = false) async {
         do {
-            bibliotheken = try await abs.bibliotheken()
-            angefangen = try await abs.angefangen()
-            await Gehoert.geteilt.laden(abs)
-            // Neu und Genres aus allen Hörbuch-Bibliotheken.
-            var neuAlle: [Hoerbuch] = []
-            var genresAlle: [(Bibliothek, String, [String])] = []
-            for b in bibliotheken {
-                neuAlle += (try? await abs.hoerbuecher(in: b.id, seite: 0, anzahl: 20, neuesteZuerst: true)) ?? []
-                for original in (try? await abs.genres(in: b.id)) ?? [] {
-                    guard let name = Genres.deutsch(original) else { continue }
-                    if let i = genresAlle.firstIndex(where: { $0.1 == name }) {
-                        if genresAlle[i].0 == b { genresAlle[i].2.append(original) }
-                    } else {
-                        genresAlle.append((b, name, [original]))
-                    }
-                }
-            }
+            // Erst die Bibliotheken (damit steht auch die Anmeldung); was nicht voneinander abhängt, lädt danach nebeneinander.
+            let liste = try await abs.bibliotheken()
+            bibliotheken = liste
+            async let begonnen = abs.angefangen()
+            async let gehoert: Void = Gehoert.geteilt.laden(abs)
+            async let inhalt = neuUndGenres(abs, liste)
+            async let sendungen = podcastsLaden(abs)
+            async let folgen = abs.neueFolgen()
+            angefangen = try await begonnen
+            await gehoert
+            let (neuAlle, genresAlle) = await inhalt
             neu = Array(neuAlle.prefix(20))
-            var podcastsAlle: [Hoerbuch] = []
-            for b in (try? await abs.bibliotheken(typ: "podcast")) ?? [] {
-                podcastsAlle += (try? await abs.hoerbuecher(in: b.id, seite: 0, anzahl: 100)) ?? []
-            }
-            podcasts = podcastsAlle
-            neueFolgen = (try? await abs.neueFolgen()) ?? []
+            podcasts = await sendungen
+            neueFolgen = (try? await folgen) ?? []
             if sitzung.dienstDa { await PodcastFavoriten.geteilt.laden(abs) }
             if sitzung.dienstDa { podcastAbos = (try? await abs.podcastAbos())?.eingerichtet ?? false }
             if !podcasts.isEmpty { Task { await Offline.geteilt.podcastsAbgleichen(abs) } }
@@ -154,6 +144,34 @@ struct HoerbuecherView: View {
         } catch {
             fehler = error.deutsch
         }
+    }
+
+    /// Neu und Genres aus allen Hörbuch-Bibliotheken.
+    private func neuUndGenres(_ abs: AudiobookshelfClient, _ bibliotheken: [Bibliothek]) async -> ([Hoerbuch], [(Bibliothek, String, [String])]) {
+        var neuAlle: [Hoerbuch] = []
+        var genresAlle: [(Bibliothek, String, [String])] = []
+        for b in bibliotheken {
+            async let neue = abs.hoerbuecher(in: b.id, seite: 0, anzahl: 20, neuesteZuerst: true)
+            async let originale = abs.genres(in: b.id)
+            neuAlle += (try? await neue) ?? []
+            for original in (try? await originale) ?? [] {
+                guard let name = Genres.deutsch(original) else { continue }
+                if let i = genresAlle.firstIndex(where: { $0.1 == name }) {
+                    if genresAlle[i].0 == b { genresAlle[i].2.append(original) }
+                } else {
+                    genresAlle.append((b, name, [original]))
+                }
+            }
+        }
+        return (neuAlle, genresAlle)
+    }
+
+    private func podcastsLaden(_ abs: AudiobookshelfClient) async -> [Hoerbuch] {
+        var alle: [Hoerbuch] = []
+        for b in (try? await abs.bibliotheken(typ: "podcast")) ?? [] {
+            alle += (try? await abs.hoerbuecher(in: b.id, seite: 0, anzahl: 100)) ?? []
+        }
+        return alle
     }
 }
 

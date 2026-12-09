@@ -212,6 +212,9 @@ actor Bildlader {
     static let geteilt = Bildlader()
     private let speicher = NSCache<NSURL, NSData>()
     private var frei = 4
+
+    /// Höchstens rund 60 MB Bilder im Arbeitsspeicher; iOS räumt bei Bedarf früher auf.
+    init() { speicher.totalCostLimit = 60 * 1024 * 1024 }
     private var wartende: [CheckedContinuation<Void, Never>] = []
 
     func daten(_ url: URL) async -> Data? {
@@ -225,7 +228,7 @@ actor Bildlader {
                 continue
             }
             guard (antwort as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }
-            speicher.setObject(daten as NSData, forKey: url as NSURL)
+            speicher.setObject(daten as NSData, forKey: url as NSURL, cost: daten.count)
             return daten
         }
         return nil
