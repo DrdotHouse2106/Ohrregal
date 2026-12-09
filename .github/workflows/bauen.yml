@@ -1,9 +1,12 @@
 name: Bauen und testen
 
+# Nur wenn sich die iPhone-App ändert. TV, Dienst und Doku haben eigene Abläufe bzw. brauchen keinen.
 on:
   push:
     branches: [main]
+    paths: ['App/**', 'Kern/**', 'project.yml', '.github/workflows/bauen.yml']
   pull_request:
+    paths: ['App/**', 'Kern/**', 'project.yml', '.github/workflows/bauen.yml']
   workflow_dispatch:
 
 jobs:

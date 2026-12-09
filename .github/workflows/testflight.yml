@@ -3,10 +3,12 @@ name: TestFlight
 # Baut die iPhone-App, signiert sie automatisch und lädt sie zu TestFlight hoch.
 # Benötigte Secrets: APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (Inhalt der .p8-Datei).
 
+# Läuft nur, wenn sich die App selbst ändert (nicht bei TV, Dienst, Doku oder den Abläufen hier),
+# damit die Familie keinen Build ohne Neuerung bekommt. Von Hand: Actions → TestFlight → „Run workflow“.
 on:
   push:
     branches: [main]
-    paths-ignore: ['**.md', 'TV/**']
+    paths: ['App/**', 'Kern/**', 'project.yml']
   workflow_dispatch:
 
 concurrency: testflight
@@ -32,6 +34,11 @@ jobs:
 
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         if: steps.pruefen.outputs.ok == 'true'
+
+      # Erst testen: Schlägt ein Test fehl, wird nichts hochgeladen.
+      - name: Kern testen
+        if: steps.pruefen.outputs.ok == 'true'
+        run: swift test --package-path Kern
 
       - name: Bauen und hochladen
         if: steps.pruefen.outputs.ok == 'true'

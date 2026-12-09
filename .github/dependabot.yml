@@ -1,0 +1,20 @@
+# Dependabot schlägt montags Aktualisierungen als Pull Request vor (je Bereich gebündelt).
+# Nichts wird von selbst übernommen: Der Pull Request baut und testet, zusammengeführt wird von Hand.
+# Der Dienst (Dienst/) nutzt nur die Standardbibliothek von Python; dort gibt es deshalb nur das Docker-Grundimage.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    groups:
+      actions: { patterns: ["*"] }
+
+  - package-ecosystem: gradle
+    directory: /TV
+    schedule: { interval: weekly, day: monday }
+    groups:
+      tv: { patterns: ["*"] }
+
+  - package-ecosystem: docker
+    directory: /Dienst
+    schedule: { interval: weekly, day: monday }
