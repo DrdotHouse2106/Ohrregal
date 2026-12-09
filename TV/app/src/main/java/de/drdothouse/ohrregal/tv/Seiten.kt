@@ -192,7 +192,7 @@ fun PodcastSeite(p: Eintrag, abs: Audiobookshelf?, oeffne: (Seite) -> Unit) {
     LaunchedEffect(folgen) { if (!folgen.isNullOrEmpty()) runCatching { fokus.requestFocus() } }
     Row(Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 28.dp)) {
         Column(Modifier.width(280.dp).verticalScroll(rememberScrollState())) {
-            Bild(abs?.cover(p.id, p.stand), 220.dp)
+            Bild(abs?.cover(p.id, p.stand, 600), 220.dp)
             Spacer(Modifier.height(16.dp))
             Text(p.titel, style = MaterialTheme.typography.headlineSmall, color = Color.White)
             Text("${folgen?.size ?: 0} Folgen", color = Farben.gedaempft)
@@ -257,7 +257,7 @@ fun PlayerSeite() {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 8.dp)) {
                     Button(onClick = { Wiedergabe.schlafFrageBeantworten(n.gestellt) }) { Text("Ab Timer gestellt · ${zeitText(n.gestellt)}") }
                     n.abgeschaltet?.let { ab ->
-                        Button(onClick = { Wiedergabe.schlafFrageBeantworten((ab - 300).coerceAtLeast(0.0)) }) { Text("5 Min. vorher") }
+                        Button(onClick = { Wiedergabe.schlafFrageBeantworten(Schlafmarken.fuenfMinutenVorher(ab)) }) { Text("5 Min. vorher") }
                     }
                     Button(onClick = { Wiedergabe.schlafFrageBeantworten(null) }) { Text("Weiter wie zuletzt") }
                 }

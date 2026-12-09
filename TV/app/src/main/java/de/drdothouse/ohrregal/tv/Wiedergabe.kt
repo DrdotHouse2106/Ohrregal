@@ -14,9 +14,11 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Was gerade läuft, für die Anzeige. */
 data class Anzeige(val titel: String, val untertitel: String, val cover: String?)
@@ -24,6 +26,7 @@ data class Anzeige(val titel: String, val untertitel: String, val cover: String?
 /**
  * Steuert die Wiedergabe über den Dienst: Musik (Warteschlange), Hörbücher und Podcast-Folgen (Sitzung bei
  * Audiobookshelf, mehrere Dateien als eine Zeitleiste) und Radio. Dazu Schlaf-Timer und Fortschritt.
+ * Die reine Logik dazu (Schlaf-Timer, Hörzeit, Schlafmarken, Zeitleiste) steht in Logik.kt und hat Tests.
  */
 object Wiedergabe {
     private val bereich = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -51,9 +54,9 @@ object Wiedergabe {
     private var folgeId: String? = null
     var abs: Audiobookshelf? = null
     var navidrome: Navidrome? = null
-    private var gehoertSeitSync = 0.0
+    private val hoerzeit = Hoerzeit()
 
-    val aktuellesKapitel get() = kapitel.lastOrNull { it.start <= zeit + 0.5 }
+    val aktuellesKapitel get() = kapitel.bei(zeit)
 
     private var einstellungen: android.content.SharedPreferences? = null
 
@@ -72,7 +75,7 @@ object Wiedergabe {
         val z = zeit
         bereich.launch {
             if (alt != null && !alt.has("abgeschaltet")) a.lesezeichenLoeschen(item, alt.getDouble("gestellt"))
-            a.lesezeichenSetzen(item, z, "☾ Timer gestellt · ${uhr()}")
+            a.lesezeichenSetzen(item, z, Schlafmarken.gestellt(uhr()))
             aufraeumen(item)
         }
     }
@@ -83,19 +86,18 @@ object Wiedergabe {
         val alt = einstellungen?.getString("nacht.$item", null)?.let { org.json.JSONObject(it) } ?: return
         einstellungen?.edit()?.putString("nacht.$item", alt.put("abgeschaltet", zeit).put("um", System.currentTimeMillis()).toString())?.apply()
         val z = zeit
-        bereich.launch { a.lesezeichenSetzen(item, z, "☾ Abgeschaltet · ${uhr()}"); aufraeumen(item) }
+        bereich.launch { a.lesezeichenSetzen(item, z, Schlafmarken.abgeschaltet(uhr())); aufraeumen(item) }
     }
 
     /** Nur die Schlafmarken der letzten 3 Abende behalten. */
     private suspend fun aufraeumen(item: String) {
         val a = abs ?: return
-        val marken = runCatching { a.lesezeichen(item) }.getOrDefault(emptyList()).filter { it.second.startsWith("☾ ") }
-        marken.take((marken.size - 6).coerceAtLeast(0)).forEach { a.lesezeichenLoeschen(item, it.first) }
+        Schlafmarken.ueberzaehlig(runCatching { a.lesezeichen(item) }.getOrDefault(emptyList())).forEach { a.lesezeichenLoeschen(item, it) }
     }
 
     private fun schlafFragePruefen(item: String) {
         val j = einstellungen?.getString("nacht.$item", null)?.let { org.json.JSONObject(it) }
-        schlafFrage = if (j != null && j.has("abgeschaltet") && System.currentTimeMillis() - j.optLong("um") > 3_600_000)
+        schlafFrage = if (j != null && Schlafmarken.fragen(if (j.has("abgeschaltet")) j.optLong("um") else null, System.currentTimeMillis()))
             SchlafNacht(item, j.getDouble("gestellt"), j.getDouble("abgeschaltet"), j.optLong("um")) else null
     }
 
@@ -117,9 +119,10 @@ object Wiedergabe {
             m.addListener(object : Player.Listener {
                 override fun onIsPlayingChanged(isPlaying: Boolean) {
                     spielt = isPlaying
-                    if (!isPlaying) synchronisiere()
+                    if (isPlaying) fehler = null else synchronisiere()
                 }
                 override fun onMediaItemTransition(item: MediaItem?, reason: Int) { eintragGewechselt() }
+                // Nur das echte Ende zählt als „gehört“: Bricht der Stream ab, meldet der Player einen Fehler statt STATE_ENDED.
                 override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_ENDED && istHoerbuch) zuEnde() }
                 override fun onPlayerError(error: androidx.media3.common.PlaybackException) { fehler = "Wiedergabe gestört: ${error.errorCodeName}" }
             })
@@ -169,12 +172,13 @@ object Wiedergabe {
                 itemId = id; folgeId = folge
                 if (folge == null || folgenListe.none { it.id == folge }) folgenListe = emptyList()
                 if (folge == null && !nurMitspielen) schlafFragePruefen(id) else schlafFrage = null
-                istHoerbuch = true; istRadio = false; dauer = s.dauer
-                anzeige = Anzeige(s.titel, s.autor, cover ?: a.cover(id))
-                val start = s.position
-                val stelle = spuren.indexOfLast { it.start <= start }.coerceAtLeast(0)
+                // Stelle gleich setzen: Bis zum nächsten Takt stünde hier sonst noch die Stelle des vorigen Titels,
+                // und die würde beim Wechsel an die neue Sitzung gemeldet.
+                istHoerbuch = true; istRadio = false; dauer = s.dauer; zeit = s.position
+                anzeige = Anzeige(s.titel, s.autor, cover ?: a.cover(id, breite = 600))
+                val (datei, ms) = spuren.stelle(s.position)
                 mitController { c ->
-                    c.setMediaItems(spuren.map { eintrag(it.url, s.titel, s.autor, anzeige?.cover) }, stelle, ((start - spuren[stelle].start) * 1000).toLong())
+                    c.setMediaItems(spuren.map { eintrag(it.url, s.titel, s.autor, anzeige?.cover) }, datei, ms)
                     c.prepare(); c.play()
                 }
             } catch (e: Exception) {
@@ -185,16 +189,31 @@ object Wiedergabe {
 
     // MARK: Steuerung
 
-    /** Beim Personenwechsel: alles anhalten und Fortschritt melden. */
-    fun stopp() {
-        beendeSitzung()
+    /** Beim Personenwechsel: alles anhalten und Fortschritt melden. Gibt die laufende Meldung zurück (zum Abwarten). */
+    fun stopp(): Job? {
+        val meldung = beendeSitzung()
         controller?.run { stop(); clearMediaItems() }
         spielt = false; anzeige = null; titel = emptyList(); spuren = emptyList(); kapitel = emptyList(); istHoerbuch = false; istRadio = false
+        return meldung
+    }
+
+    /**
+     * Das iPhone holt die Wiedergabe zurück: letzten Stand merken, hier beenden und (höchstens 5 s) warten,
+     * bis die Stelle bei Audiobookshelf angekommen ist. Erst dann startet das iPhone an derselben Stelle.
+     */
+    suspend fun beenden(): org.json.JSONObject? {
+        val s = stand()?.put("spielt", false)
+        if (istHoerbuch) s?.let { zeit = it.getDouble("position") }
+        withTimeoutOrNull(5000) { stopp()?.join() }
+        return s
     }
 
     fun pause() = mitController { it.pause() }
 
-    fun umschalten() = mitController { if (it.isPlaying) it.pause() else it.play() }
+    /** Nach einem Wiedergabefehler (Stream abgebrochen) lädt „Abspielen“ an derselben Stelle neu. */
+    fun abspielen() = mitController { if (it.playbackState == Player.STATE_IDLE) it.prepare(); it.play() }
+
+    fun umschalten() = mitController { if (it.isPlaying) it.pause() else abspielen() }
 
     /** Musik: nächster Titel. Hörbuch: 30 s vor. */
     fun weiter() = mitController { if (istHoerbuch) springe(zeit + 30) else if (it.hasNextMediaItem()) it.seekToNextMediaItem() }
@@ -206,8 +225,8 @@ object Wiedergabe {
     fun springe(ziel: Double) = mitController { c ->
         val z = ziel.coerceIn(0.0, if (dauer > 0) dauer else Double.MAX_VALUE)
         if (!istHoerbuch) { c.seekTo((z * 1000).toLong()); return@mitController }
-        val i = spuren.indexOfLast { it.start <= z }.coerceAtLeast(0)
-        c.seekTo(i, ((z - spuren[i].start) * 1000).toLong())
+        val (datei, ms) = spuren.stelle(z)
+        c.seekTo(datei, ms)
         zeit = z
     }
 
@@ -235,14 +254,19 @@ object Wiedergabe {
         else -> "musik:" + titel.joinToString(",") { it.id }.hashCode()
     }
 
-    /** Was gerade läuft, mit genauer Stelle jetzt (für Mitspieler). */
+    /** Was gerade läuft, mit genauer Stelle jetzt (für Mitspieler und für die Fernbedienung vom iPhone). */
     fun stand(): org.json.JSONObject? {
         val c = controller ?: return null
-        if (anzeige == null || c.mediaItemCount == 0) return null
+        val a = anzeige ?: return null
+        if (c.mediaItemCount == 0) return null
         val i = c.currentMediaItemIndex
-        val pos = (if (istHoerbuch) spuren.getOrNull(i)?.start ?: 0.0 else 0.0) + c.currentPosition / 1000.0
-        val j = org.json.JSONObject().put("schluessel", schluessel()).put("zeit", System.currentTimeMillis())
+        val pos = if (istHoerbuch) spuren.gesamt(i, c.currentPosition / 1000.0) else c.currentPosition / 1000.0
+        val jetzt = System.currentTimeMillis()
+        val j = org.json.JSONObject().put("schluessel", schluessel()).put("zeit", jetzt)
             .put("position", pos).put("spielt", c.isPlaying).put("tempo", c.playbackParameters.speed.toDouble()).put("index", i)
+            // Für die Fernbedienung: Länge und was der Fernseher anzeigt (fehlt das Kapitel, lässt put es weg).
+            .put("dauer", dauer).put("anzeige", org.json.JSONObject().put("titel", a.titel).put("untertitel", a.untertitel).put("kapitel", aktuellesKapitel?.titel))
+        schlafenUm?.let { j.put("schlafenIn", ((it - jetzt) / 1000).coerceAtLeast(0)) }
         when {
             istRadio -> j.put("art", "radio").put("name", sender?.name).put("url", sender?.url)
             istHoerbuch -> j.put("art", "hoerbuch").put("id", itemId).put("folge", folgeId)
@@ -278,7 +302,7 @@ object Wiedergabe {
         if (istRadio) return
         val i = c.currentMediaItemIndex
         if (!istHoerbuch && i != s.optInt("index")) { c.seekTo(s.optInt("index"), (soll * 1000).toLong().coerceAtLeast(0)); return }
-        val ist = (if (istHoerbuch) spuren.getOrNull(i)?.start ?: 0.0 else 0.0) + c.currentPosition / 1000.0
+        val ist = if (istHoerbuch) spuren.gesamt(i, c.currentPosition / 1000.0) else c.currentPosition / 1000.0
         val diff = ist - soll
         when {
             kotlin.math.abs(diff) > 1.0 -> { springe(soll + 0.15); c.setPlaybackSpeed(leiterTempo.toFloat()) }
@@ -328,22 +352,19 @@ object Wiedergabe {
         val c = controller ?: return
         val i = c.currentMediaItemIndex
         val sekunden = c.currentPosition / 1000.0
-        zeit = if (istHoerbuch) (spuren.getOrNull(i)?.start ?: 0.0) + sekunden else sekunden
+        zeit = if (istHoerbuch) spuren.gesamt(i, sekunden) else sekunden
         if (!istHoerbuch && !istRadio && c.duration > 0) dauer = c.duration / 1000.0
-        if (!c.isPlaying) return
+        val laeuft = c.isPlaying
+        // Schlaf-Timer: Die Uhr läuft auch in der Pause weiter. Die letzten 10 Sekunden leiser, dann anhalten.
         schlafenUm?.let { um ->
-            val rest = (um - System.currentTimeMillis()) / 1000.0
-            c.volume = (rest / 10).coerceIn(0.0, 1.0).toFloat()
-            if (rest <= 0) { c.pause(); schlafenUm = null; c.volume = 1f; if (istHoerbuch) markeAbgeschaltet() }
+            val s = SchlafTimer.schritt(um, System.currentTimeMillis(), laeuft)
+            if (s.anhalten) c.pause()
+            s.lautstaerke?.let { c.volume = it }
+            if (s.fertig) { schlafenUm = null; if (s.anhalten && istHoerbuch) markeAbgeschaltet() }
         }
-        if (schlafenAmEnde) {
-            val ende = aktuellesKapitel?.ende ?: dauer
-            if (ende > 0 && zeit >= ende - 1) { c.pause(); schlafenAmEnde = false }
-        }
-        if (istHoerbuch) {
-            gehoertSeitSync += 0.5 * c.playbackParameters.speed
-            if (gehoertSeitSync >= 15) synchronisiere()
-        }
+        if (laeuft && schlafenAmEnde && SchlafTimer.amEnde(zeit, aktuellesKapitel?.ende ?: dauer)) { c.pause(); schlafenAmEnde = false }
+        // Hörzeit nur, wenn dieser Fernseher den Fortschritt auch selbst meldet (nicht als Mitspieler).
+        if (hoerzeit.takt(android.os.SystemClock.elapsedRealtime(), laeuft && sitzung != null && !nurMitspielen)) synchronisiere()
     }
 
     /** „Alle neuen Folgen“ quer über die Lieblings-Podcasts; jede andere Wiedergabe beendet die Liste. */
@@ -373,17 +394,28 @@ object Wiedergabe {
         }
     }
 
-    private fun synchronisiere(schliessen: Boolean = false) {
-        if (nurMitspielen) return
-        val s = sitzung ?: return
-        val a = abs ?: return
-        val z = zeit; val g = gehoertSeitSync; val d = dauer
-        gehoertSeitSync = 0.0
-        bereich.launch { a.synchronisiere(s, z, g, d, schliessen) }
+    /** Meldet die Hörposition an Audiobookshelf (alle 15 s, beim Pausieren und am Ende). */
+    private fun synchronisiere(schliessen: Boolean = false): Job? {
+        if (nurMitspielen) return null
+        val s = sitzung ?: return null
+        val a = abs ?: return null
+        val id = itemId ?: return null
+        val folge = folgeId
+        val z = zeit; val g = hoerzeit.entnehmen(android.os.SystemClock.elapsedRealtime()); val d = dauer
+        return bereich.launch {
+            val grund = runCatching { a.synchronisiere(s, z, g, d, schliessen) }.exceptionOrNull() ?: return@launch
+            if ((grund as? AbsFehler)?.code == 404) {
+                // Audiobookshelf kennt die Sitzung nicht mehr (z. B. nach einem Neustart): Stelle direkt speichern
+                // und für die weitere Wiedergabe eine neue Sitzung holen, sonst ginge ab hier jede Meldung verloren.
+                runCatching { a.fortschrittMelden(id, folge, z, d) }
+                if (!schliessen && sitzung == s) runCatching { a.starte(id, folge).id }.getOrNull()?.let { if (sitzung == s) sitzung = it }
+            } else if (!schliessen && sitzung == s) hoerzeit.zuruecklegen(g)   // Server gerade nicht erreichbar: beim nächsten Mal mitschicken
+        }
     }
 
-    private fun beendeSitzung() {
-        if (sitzung != null) synchronisiere(schliessen = true)
+    private fun beendeSitzung(): Job? {
+        val meldung = if (sitzung != null) synchronisiere(schliessen = true) else null
         sitzung = null
+        return meldung
     }
 }

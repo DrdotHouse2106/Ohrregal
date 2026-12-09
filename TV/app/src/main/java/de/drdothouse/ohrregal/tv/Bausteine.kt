@@ -62,11 +62,6 @@ fun Hinweis(text: String) {
     }
 }
 
-fun zeitText(s: Double): String {
-    val t = s.toLong().coerceAtLeast(0)
-    return if (t >= 3600) "%d:%02d:%02d".format(t / 3600, t % 3600 / 60, t % 60) else "%d:%02d".format(t / 60, t % 60)
-}
-
 @Composable
 fun Bild(url: String?, groesse: Dp, modifier: Modifier = Modifier) {
     AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop,

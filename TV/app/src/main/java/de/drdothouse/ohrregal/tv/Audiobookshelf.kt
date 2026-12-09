@@ -10,6 +10,9 @@ data class Kapitel(val start: Double, val ende: Double, val titel: String)
 data class Spur(val url: String, val start: Double, val dauer: Double)
 data class Sitzung(val id: String, val titel: String, val autor: String, val position: Double, val dauer: Double, val spuren: List<Spur>, val kapitel: List<Kapitel>)
 
+/** Audiobookshelf hat mit einem Fehlercode geantwortet (z. B. 404: Sitzung unbekannt). */
+class AbsFehler(val code: Int) : Exception("Audiobookshelf meldet Fehler $code.")
+
 /** Audiobookshelf: Hörbücher und Podcasts mit Fortschritt. */
 class Audiobookshelf(val server: String, private val benutzer: String, private val passwort: String) {
     private var token: String? = null
@@ -26,13 +29,14 @@ class Audiobookshelf(val server: String, private val benutzer: String, private v
             val t = token ?: anmelden()
             val (code, text) = Netz.hole(server + pfad, methode, json, mapOf("Authorization" to "Bearer $t"))
             if (code == 401 && versuch == 0) { token = null; continue }
-            if (code !in 200..299) throw Exception("Audiobookshelf meldet Fehler $code.")
+            if (code !in 200..299) throw AbsFehler(code)
             return text
         }
         throw Exception("Anmeldung bei Audiobookshelf abgelehnt.")
     }
 
-    fun cover(id: String, stand: Long = 0) = token?.let { "$server/api/items/$id/cover?token=$it&ts=$stand" }
+    /** Cover verkleinert (Audiobookshelf rechnet es einmal um und merkt es sich), nicht in Originalgröße. */
+    fun cover(id: String, stand: Long = 0, breite: Int = 400) = token?.let { "$server/api/items/$id/cover?width=$breite&token=$it&ts=$stand" }
     private fun datei(pfad: String) = server + pfad + (if ("?" in pfad) "&" else "?") + "token=$token"
 
     private fun eintrag(j: JSONObject): Eintrag {
@@ -128,11 +132,19 @@ class Audiobookshelf(val server: String, private val benutzer: String, private v
         return alle.drop(i + 1).firstOrNull(ungehoert) ?: alle.firstOrNull(ungehoert)
     }
 
+    /**
+     * Meldet die Hörposition an die Sitzung; mit `schliessen` endet sie. Wirft bei Fehlern, damit der Aufrufer
+     * reagieren kann: [AbsFehler] mit 404 heißt, Audiobookshelf kennt die Sitzung nicht mehr (z. B. nach einem Neustart).
+     */
     suspend fun synchronisiere(sitzung: String, zeit: Double, gehoert: Double, dauer: Double, schliessen: Boolean = false) {
-        runCatching {
-            hole("/api/session/$sitzung/${if (schliessen) "close" else "sync"}", "POST",
-                JSONObject().put("currentTime", zeit).put("timeListened", gehoert).put("duration", dauer))
-        }
+        hole("/api/session/$sitzung/${if (schliessen) "close" else "sync"}", "POST",
+            JSONObject().put("currentTime", zeit).put("timeListened", gehoert).put("duration", dauer))
+    }
+
+    /** Speichert die Stelle direkt am Fortschritt, ohne Sitzung (Rückfall, wenn die Sitzung verloren ist). */
+    suspend fun fortschrittMelden(id: String, folge: String?, zeit: Double, dauer: Double) {
+        hole("/api/me/progress/$id" + (folge?.let { "/$it" } ?: ""), "PATCH",
+            JSONObject().put("currentTime", zeit).put("duration", dauer).put("progress", if (dauer > 0) (zeit / dauer).coerceIn(0.0, 1.0) else 0.0))
     }
 
     suspend fun suche(bibliothek: String, text: String) =
