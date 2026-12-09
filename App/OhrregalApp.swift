@@ -219,6 +219,15 @@ struct Hauptansicht: View {
             Text(player.fehler ?? "")
         }
         .modifier(NaechsterTeilHinweis(aktiv: !playerOffen))
+        // Fernbedienung: mitlesen, was am Fernseher läuft (bei offenem Player im Sekundentakt).
+        .task(id: Fernseher.geteilt.aktiv) {
+            while !Task.isCancelled, Fernseher.geteilt.aktiv != nil {
+                await Fernseher.geteilt.aktualisieren()
+                try? await Task.sleep(for: .seconds(playerOffen ? 1 : 5))
+            }
+        }
+        // Spielt das iPhone wieder selbst, ist es keine Fernbedienung mehr.
+        .onChange(of: player.spielt) { if player.spielt { Fernseher.geteilt.loslassen() } }
         .onChange(of: sitzung.sprung) { springen() }
         .onChange(of: phase) { if phase == .background { Task { await Protokoll.geteilt.abschicken() } } }
         .onAppear { springen() }

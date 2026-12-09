@@ -68,3 +68,33 @@ final class ReiheTests: XCTestCase {
         XCTAssertNil(Hoerbuch.naechsterTeil(nach: "x", in: reihe))
     }
 }
+
+final class FernbedienungTests: XCTestCase {
+    private func stand(_ json: String) -> Fernseher.Stand? {
+        Fernseher.Stand(try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+    }
+
+    func testStandHoerbuch() {
+        let s = stand(#"{"art":"hoerbuch","id":"li_1","folge":null,"position":1234.5,"spielt":true,"tempo":1.0,"index":2,"dauer":36000,"anzeige":{"titel":"Das Buch","untertitel":"Die Autorin","kapitel":"Kapitel 3"},"schlafenIn":540}"#)
+        XCTAssertEqual(s?.id, "li_1")
+        XCTAssertNil(s?.folge)
+        XCTAssertEqual(s?.position, 1234.5)
+        XCTAssertEqual(s?.spielt, true)
+        XCTAssertEqual(s?.dauer, 36000)
+        XCTAssertEqual(s?.titel, "Das Buch")
+        XCTAssertEqual(s?.kapitel, "Kapitel 3")
+        XCTAssertEqual(s?.schlafenIn, 540)
+    }
+
+    /// Ältere TV-Apps schicken weder Dauer noch Anzeige: Beides kommt dann aus der Warteschlange.
+    func testStandMusikAlteApp() {
+        let s = stand(#"{"art":"musik","position":12,"spielt":false,"index":1,"titel":[{"id":"a","titel":"Eins","kuenstler":"X","album":"A","cover":null,"dauer":200},{"id":"b","titel":"Zwei","kuenstler":"Y","album":"B","cover":"c1","dauer":180}]}"#)
+        XCTAssertEqual(s?.liste.map(\.id), ["a", "b"])
+        XCTAssertEqual(s?.titel, "Zwei")
+        XCTAssertEqual(s?.untertitel, "Y")
+        XCTAssertEqual(s?.dauer, 180)
+        XCTAssertEqual(s?.liste.last?.coverArt, "c1")
+        XCTAssertNil(stand("{}"))
+        XCTAssertNil(Fernseher.Stand(nil))
+    }
+}

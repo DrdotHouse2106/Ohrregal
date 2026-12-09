@@ -69,16 +69,132 @@ public final class Fernseher {
     /// Kleine HTTP-Anfrage direkt über TCP (ohne URLSession: kein ATS, keine Namensauflösung nötig).
     /// `warten`: Sekunden bis zur Antwort (beim Einrichten wartet der Fernseher auf „Übernehmen“).
     public func sende(_ g: Geraet, _ pfad: String, json: [String: Any], warten: Double = 10) async throws {
-        let rumpf = try JSONSerialization.data(withJSONObject: json)
-        var anfrage = Data("POST \(pfad) HTTP/1.1\r\nHost: ohrregal\r\nContent-Type: application/json\r\nContent-Length: \(rumpf.count)\r\nConnection: close\r\n\r\n".utf8)
-        anfrage.append(rumpf)
+        _ = try await frage(g, pfad, json: json, warten: warten)
+    }
+
+    /// Wie `sende`, liefert aber die Antwort des Fernsehers. Ohne `json` wird nur abgefragt (GET).
+    func frage(_ g: Geraet, _ pfad: String, json: [String: Any]? = nil, warten: Double = 10) async throws -> [String: Any] {
+        var anfrage = Data("GET \(pfad) HTTP/1.1\r\nHost: ohrregal\r\nConnection: close\r\n\r\n".utf8)
+        if let json {
+            let rumpf = try JSONSerialization.data(withJSONObject: json)
+            anfrage = Data("POST \(pfad) HTTP/1.1\r\nHost: ohrregal\r\nContent-Type: application/json\r\nContent-Length: \(rumpf.count)\r\nConnection: close\r\n\r\n".utf8)
+            anfrage.append(rumpf)
+        }
         let text = String(decoding: try await Self.austausch(g.endpunkt, anfrage, warten: warten), as: UTF8.self)
         let code = Int(text.split(separator: " ").dropFirst().first ?? "") ?? 0
+        let inhalt = text.components(separatedBy: "\r\n\r\n").dropFirst().joined(separator: "\r\n\r\n")
+        let antwort = (try? JSONSerialization.jsonObject(with: Data(inhalt.utf8)) as? [String: Any]) ?? [:]
         guard (200..<300).contains(code) else {
-            let inhalt = text.components(separatedBy: "\r\n\r\n").dropFirst().joined()
-            let meldung = (try? JSONSerialization.jsonObject(with: Data(inhalt.utf8)) as? [String: Any])?["text"] as? String
-            throw ServerFehler(meldung ?? (code == 0 ? "Der Fernseher antwortet nicht." : "Der Fernseher meldet Fehler \(code)."))
+            throw ServerFehler(antwort["text"] as? String ?? (code == 0 ? "Der Fernseher antwortet nicht." : "Der Fernseher meldet Fehler \(code)."))
         }
+        return antwort
+    }
+
+    // MARK: Fernbedienung
+
+    /// Was der Fernseher gerade spielt (aus `/gruppe/stand`). Ältere TV-Apps schicken weder Dauer noch Anzeige.
+    public struct Stand: Equatable, Sendable {
+        /// „musik“, „hoerbuch“ oder „radio“
+        public let art: String
+        /// Hörbuch bzw. Podcast und Folge
+        public let id: String?
+        public let folge: String?
+        /// Sekunden; Hörbuch: im ganzen Buch, Musik: im Titel
+        public let position: Double
+        public let spielt: Bool
+        public let index: Int
+        public let dauer: Double
+        public let titel: String
+        public let untertitel: String
+        public let kapitel: String?
+        /// Sekunden, bis der Schlaf-Timer am Fernseher anhält
+        public let schlafenIn: Double?
+        /// Musik: die ganze Warteschlange
+        public let liste: [Titel]
+        /// Radio
+        public let url: String?
+
+        init?(_ j: [String: Any]?) {
+            guard let j, let art = j["art"] as? String else { return nil }
+            func zahl(_ wert: Any?) -> Double? { (wert as? NSNumber)?.doubleValue }
+            self.art = art
+            id = j["id"] as? String
+            folge = j["folge"] as? String
+            position = zahl(j["position"]) ?? 0
+            spielt = j["spielt"] as? Bool ?? false
+            index = Int(zahl(j["index"]) ?? 0)
+            schlafenIn = zahl(j["schlafenIn"])
+            url = j["url"] as? String
+            liste = (j["titel"] as? [[String: Any]] ?? []).compactMap { t in
+                guard let id = t["id"] as? String else { return nil }
+                return Titel(id: id, title: t["titel"] as? String ?? "", artist: t["kuenstler"] as? String, artistId: nil,
+                             album: t["album"] as? String, albumId: nil, coverArt: t["cover"] as? String,
+                             duration: zahl(t["dauer"]).map { Int($0) }, track: nil, starred: nil, suffix: nil)
+            }
+            let laeuft = liste.indices.contains(index) ? liste[index] : nil
+            let anzeige = j["anzeige"] as? [String: Any]
+            dauer = zahl(j["dauer"]) ?? Double(laeuft?.duration ?? 0)
+            titel = anzeige?["titel"] as? String ?? laeuft?.title ?? j["name"] as? String ?? ""
+            untertitel = anzeige?["untertitel"] as? String ?? laeuft?.artist ?? (art == "radio" ? "Internetradio" : "")
+            kapitel = anzeige?["kapitel"] as? String
+        }
+    }
+
+    /// Aktionen, die jede TV-App kennt. Neuere nennen in `/status` zusätzlich „pause“, „abspielen“, „springen“, „stopp“.
+    static let immer: Set<String> = ["umschalten", "weiter", "zurueck"]
+
+    /// Der Fernseher, den das iPhone gerade fernbedient (nach „Auf dem Fernseher abspielen“).
+    public private(set) var aktiv: Geraet?
+    public private(set) var stand: Stand?
+    public private(set) var kann = Fernseher.immer
+    public private(set) var erreichbar = true
+    @ObservationIgnored private var gefragt = false
+
+    public func fernbedienen(_ g: Geraet) {
+        aktiv = g
+        stand = nil
+        kann = Self.immer
+        erreichbar = true
+        gefragt = false
+    }
+
+    public func loslassen() {
+        aktiv = nil
+        stand = nil
+    }
+
+    /// Liest neu, was am Fernseher läuft (die Fernbedienung fragt im Sekundentakt).
+    public func aktualisieren() async {
+        guard let g = aktiv else { return }
+        do {
+            if !gefragt {
+                // Fehlt „steuern“, ist es eine ältere TV-App: Sie beantwortet Unbekanntes mit „ok“, ohne etwas zu tun.
+                if let liste = try await frage(g, "/status", warten: 4)["steuern"] as? [String] { kann = Set(liste) }
+                gefragt = true
+            }
+            let antwort = try await frage(g, "/gruppe/stand", warten: 4)
+            guard aktiv == g else { return }
+            stand = Stand(antwort["stand"] as? [String: Any])
+            erreichbar = true
+        } catch {
+            if aktiv == g { erreichbar = false }
+        }
+    }
+
+    /// Schickt eine Aktion an den Fernseher. Neuere TV-Apps antworten mit dem Stand danach
+    /// (bei „stopp“: der letzte Stand vor dem Beenden).
+    @discardableResult
+    public func steuere(_ aktion: String, _ mehr: [String: Any] = [:]) async throws -> Stand? {
+        guard let g = aktiv else { return nil }
+        let antwort = try await frage(g, "/steuern", json: mehr.merging(["aktion": aktion]) { $1 })
+        let neu = Stand(antwort["stand"] as? [String: Any])
+        if let neu, aktiv == g, aktion != "stopp" { stand = neu }
+        return neu
+    }
+
+    /// Play/Pause am Fernseher.
+    public func umschalten() async throws {
+        try await steuere(kann.contains("pause") ? (stand?.spielt == true ? "pause" : "abspielen") : "umschalten")
     }
 
     private final class Lauf: @unchecked Sendable {

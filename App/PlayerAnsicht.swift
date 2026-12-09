@@ -15,6 +15,24 @@ struct MiniPlayer: View {
         }
     }
 
+    /// Läuft die Wiedergabe am Fernseher, zeigt und steuert der Mini-Player den Fernseher.
+    private func fern(_ g: Fernseher.Geraet, _ a: Anzeige) -> some View {
+        let tv = Fernseher.geteilt
+        return HStack(spacing: 12) {
+            Image(systemName: "tv").font(.title3).frame(width: kompakt ? 32 : 44, height: kompakt ? 32 : 44).foregroundStyle(Farben.blau)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tv.stand?.titel ?? a.titel).font(.subheadline.bold()).lineLimit(1)
+                Text("Läuft auf „\(g.name)“").font(.caption).foregroundStyle(Farben.textGedaempft).lineLimit(1)
+            }
+            Spacer()
+            Button { Task { try? await tv.umschalten(); await tv.aktualisieren() } } label: {
+                Image(systemName: tv.stand?.spielt == true ? "pause.fill" : "play.fill").font(kompakt ? .title3 : .title2).frame(width: 44, height: 44)
+            }
+            .accessibilityLabel(tv.stand?.spielt == true ? "Pause am Fernseher" : "Abspielen am Fernseher")
+        }
+        .foregroundStyle(Farben.text)
+    }
+
     private func schwebend(_ a: Anzeige) -> some View {
         inhalt(a)
             .padding(.horizontal, 10)
@@ -34,7 +52,11 @@ struct MiniPlayer: View {
             .padding(.bottom, 4)
     }
 
-    private func inhalt(_ a: Anzeige) -> some View {
+    @ViewBuilder private func inhalt(_ a: Anzeige) -> some View {
+        if let g = Fernseher.geteilt.aktiv { fern(g, a) } else { eigen(a) }
+    }
+
+    private func eigen(_ a: Anzeige) -> some View {
             HStack(spacing: 12) {
                 Cover(url: a.cover, groesse: kompakt ? 32 : 44, ganz: a.cover?.isFileURL == true)
                 VStack(alignment: .leading, spacing: 2) {
@@ -63,6 +85,11 @@ struct VollPlayer: View {
     @State private var warteschlangeOffen = false
 
     var body: some View {
+        // Nach „Auf dem Fernseher abspielen“ ist das iPhone die Fernbedienung.
+        if let geraet = Fernseher.geteilt.aktiv { Fernbedienung(geraet: geraet) } else { spieler }
+    }
+
+    @ViewBuilder private var spieler: some View {
         @Bindable var player = player
         VStack(spacing: 24) {
             Spacer(minLength: 20)

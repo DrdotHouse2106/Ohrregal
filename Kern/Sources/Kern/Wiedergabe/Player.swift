@@ -147,7 +147,7 @@ public final class Player {
     /// Sonst öffnen zwei schnelle Tipps zwei Sitzungen.
     @ObservationIgnored private var lauf = 0
 
-    public func spiele(_ titel: [Titel], ab start: Int = 0, quelle: String? = nil) {
+    public func spiele(_ titel: [Titel], ab start: Int = 0, quelle: String? = nil, zeit: Double = 0) {
         guard let client, !titel.isEmpty else { return }
         lauf += 1
         naechsterTeil = nil
@@ -161,7 +161,7 @@ public final class Player {
         wartetSeit = Date()
         spuren = titel.map { (Offline.geteilt.datei(fuerTitel: $0.id) ?? client.streamURL($0.id), 0) }
         player.defaultRate = 1
-        lade(ab: start, zeit: 0)
+        lade(ab: start, zeit: zeit)
         player.play()
         knoepfe()
     }
@@ -286,6 +286,22 @@ public final class Player {
         Task { try? await abs.synchronisiere(s.id, zeit: s.currentTime ?? 0, gehoert: 0, dauer: s.duration, schliessen: true) }
     }
 
+    /// Vom Fernseher zurückholen: am iPhone an derselben Stelle weiterspielen.
+    public func uebernimm(_ s: Fernseher.Stand) async {
+        switch s.art {
+        case "musik":
+            guard !s.liste.isEmpty else { return }
+            spiele(s.liste, ab: min(max(s.index, 0), s.liste.count - 1), quelle: "Fernseher", zeit: s.position)
+        case "hoerbuch":
+            guard let id = s.id else { return }
+            await starte(id: id, titel: s.titel, autor: s.untertitel, folge: s.folge, ab: s.position)
+        case "radio":
+            if let url = s.url { spiele(sender: Sender(id: s.id ?? url, name: s.titel, streamUrl: url)) }
+        default:
+            break
+        }
+    }
+
     /// Bild der laufenden Folge, das nach dem Tonbeginn geholt wird.
     @ObservationIgnored private var bildOffen: (folge: String, quelle: URL)?
 
@@ -378,6 +394,8 @@ public final class Player {
             let durch = !istHoerbuch && player.currentItem == nil && dauer > 0 && zeit >= dauer - 2
             lade(ab: spur, zeit: istRadio || durch ? 0 : zeit)
         }
+        // Ohne Sitzung (nach der Übergabe an den Fernseher oder ohne Netz gestartet): beim Weiterhören eine neue versuchen.
+        if istHoerbuch, sitzung == nil, let abs = hoerbuchClient { Task { await sitzungNeu(abs) } }
         player.play()
     }
 

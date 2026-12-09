@@ -16,10 +16,15 @@ struct FernseherKnopf: View {
             ForEach(tv.geraete) { g in
                 Button("Auf „\(g.name)“ abspielen", systemImage: "play.tv") { Task { await abspielen(g) } }
             }
+            // Läuft am Fernseher schon etwas (dort gestartet), lässt es sich auch so steuern.
+            ForEach(tv.geraete) { g in
+                Button("„\(g.name)“ fernbedienen", systemImage: "av.remote") { tv.fernbedienen(g) }
+            }
             Button("Fernseher einrichten …", systemImage: "key") { einrichtenOffen = true }
         } label: {
             Image(systemName: "tv").font(.title3).frame(width: 44, height: 44)
         }
+        .accessibilityLabel("Fernseher")
         .onAppear { tv.suchen() }
         .sheet(isPresented: $einrichtenOffen) { FernseherEinrichten() }
         .alert("Fernseher", isPresented: Binding(get: { meldung != nil }, set: { if !$0 { meldung = nil } })) {
@@ -36,8 +41,156 @@ struct FernseherKnopf: View {
             try await tv.sende(g, "/spielen", json: auftrag)
             // Erst jetzt gehört die Wiedergabe dem Fernseher; bis hierhin bleibt die Hörbuch-Sitzung am iPhone offen.
             player.abgegeben()
+            tv.fernbedienen(g)
         } catch {
             meldung = "Die Übergabe hat nicht geklappt: \(error.deutsch) Am iPhone geht es an derselben Stelle weiter."
+        }
+    }
+}
+
+/// Das iPhone als Fernbedienung, solange die Wiedergabe am Fernseher läuft: zeigt, was dort spielt, steuert
+/// Play/Pause, vor/zurück und die Stelle und holt die Wiedergabe wieder aufs iPhone.
+/// Die Lautstärke bietet die TV-App nicht an; sie bleibt bei der Fernbedienung des Fernsehers.
+struct Fernbedienung: View {
+    @Environment(Player.self) private var player
+    @Environment(Sitzung.self) private var sitzung
+    @Environment(\.client) private var client
+    let geraet: Fernseher.Geraet
+    @State private var ziehen: Double?
+    @State private var meldung: String?
+    @State private var holt = false
+    private var tv: Fernseher { .geteilt }
+
+    var body: some View {
+        VStack(spacing: 22) {
+            Spacer(minLength: 20)
+            Label("Läuft auf „\(geraet.name)“", systemImage: "tv").font(.headline).foregroundStyle(Farben.blau)
+            if let s = tv.stand {
+                Cover(url: cover(s), groesse: 220).shadow(color: .black.opacity(0.5), radius: 24, y: 10).accessibilityHidden(true)
+                VStack(spacing: 4) {
+                    Text(s.titel).font(.title2.bold()).lineLimit(3).minimumScaleFactor(0.75).multilineTextAlignment(.center)
+                    Text(s.untertitel).font(.title3).foregroundStyle(Farben.textGedaempft).lineLimit(1)
+                    if let kapitel = s.kapitel { Text(kapitel).font(.subheadline).foregroundStyle(Farben.blau).lineLimit(1) }
+                    if let rest = s.schlafenIn {
+                        Label("Schlaf-Timer: noch \(Restzeit.text(rest))", systemImage: "moon.zzz.fill").font(.caption).foregroundStyle(Farben.textGedaempft)
+                    }
+                }
+                if s.dauer > 0 { stelle(s) }
+                HStack(spacing: 50) {
+                    if s.art != "radio" {
+                        Button { sende("zurueck") } label: {
+                            Image(systemName: s.art == "hoerbuch" ? "gobackward.15" : "backward.fill").font(.title)
+                        }
+                        .accessibilityLabel(s.art == "hoerbuch" ? "15 Sekunden zurück" : "Vorheriger Titel")
+                    }
+                    Button { Task { await umschalten() } } label: {
+                        Image(systemName: s.spielt ? "pause.circle.fill" : "play.circle.fill").font(.system(size: 72))
+                    }
+                    .accessibilityLabel(s.spielt ? "Pause" : "Abspielen")
+                    if s.art != "radio" {
+                        Button { sende("weiter") } label: {
+                            Image(systemName: s.art == "hoerbuch" ? "goforward.30" : "forward.fill").font(.title)
+                        }
+                        .accessibilityLabel(s.art == "hoerbuch" ? "30 Sekunden vor" : "Nächster Titel")
+                    }
+                }
+                .foregroundStyle(Farben.text)
+            } else {
+                Text(tv.erreichbar ? "Am Fernseher läuft gerade nichts." : "Der Fernseher antwortet nicht. Ist Ohrregal dort noch geöffnet?")
+                    .foregroundStyle(Farben.textGedaempft).multilineTextAlignment(.center).padding(.vertical, 40)
+            }
+            if let meldung { Text(meldung).font(.caption).foregroundStyle(.red).multilineTextAlignment(.center) }
+            VStack(spacing: 12) {
+                Button { Task { await zurueckholen() } } label: {
+                    HStack {
+                        if holt { ProgressView() }
+                        Label("Aufs iPhone zurückholen", systemImage: "iphone.and.arrow.forward")
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent).tint(Farben.violett).disabled(holt || tv.stand == nil)
+                Button("Fernbedienung schließen") { tv.loslassen() }.font(.subheadline).foregroundStyle(Farben.textGedaempft)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(LinearGradient(colors: [Farben.blau.opacity(0.35), Farben.hintergrund], startPoint: .top, endPoint: .bottom))
+        .presentationDragIndicator(.visible)
+    }
+
+    /// Stelle im Titel bzw. Buch; verschieben geht nur, wenn die TV-App „springen“ kennt.
+    private func stelle(_ s: Fernseher.Stand) -> some View {
+        let jetzt = ziehen ?? min(s.position, s.dauer)
+        return VStack(spacing: 4) {
+            if tv.kann.contains("springen") {
+                Slider(value: Binding(get: { jetzt }, set: { ziehen = $0 }), in: 0...max(s.dauer, 1), onEditingChanged: { laeuft in
+                    if !laeuft, let ziel = ziehen {
+                        sende("springen", ["position": ziel])
+                        ziehen = nil
+                    }
+                })
+                .accessibilityLabel("Stelle")
+            } else {
+                ProgressView(value: jetzt, total: max(s.dauer, 1)).tint(Farben.blau)
+            }
+            HStack {
+                Text(dauerText(Int(jetzt)))
+                Spacer()
+                Text("-" + dauerText(Int(max(s.dauer - jetzt, 0))))
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(Farben.textGedaempft)
+        }
+    }
+
+    /// Bilder schickt der Fernseher nicht mit (die Adressen enthalten Zugangsschlüssel); das iPhone baut sie selbst.
+    private func cover(_ s: Fernseher.Stand) -> URL? {
+        if s.art == "hoerbuch", let id = s.id { return sitzung.hoerbuchClient?.coverURL(id) }
+        if s.liste.indices.contains(s.index) { return client.coverURL(s.liste[s.index].coverArt, groesse: 600) }
+        return nil
+    }
+
+    private func sende(_ aktion: String, _ mehr: [String: Any] = [:]) {
+        Task {
+            do {
+                try await tv.steuere(aktion, mehr)
+                meldung = nil
+            } catch {
+                meldung = error.deutsch
+            }
+            await tv.aktualisieren()
+        }
+    }
+
+    private func umschalten() async {
+        do {
+            try await tv.umschalten()
+            meldung = nil
+        } catch {
+            meldung = error.deutsch
+        }
+        await tv.aktualisieren()
+    }
+
+    private func zurueckholen() async {
+        holt = true
+        defer { holt = false }
+        do {
+            var stand: Fernseher.Stand?
+            if tv.kann.contains("stopp") {
+                stand = try await tv.steuere("stopp")
+            } else {
+                // Ältere TV-App: Stand lesen und dort nur anhalten.
+                await tv.aktualisieren()
+                stand = tv.stand
+                if stand?.spielt == true { try await tv.steuere("umschalten") }
+            }
+            guard let stand else { meldung = "Am Fernseher läuft nichts mehr."; return }
+            tv.loslassen()
+            await player.uebernimm(stand)
+        } catch {
+            meldung = "Zurückholen hat nicht geklappt: \(error.deutsch)"
         }
     }
 }
