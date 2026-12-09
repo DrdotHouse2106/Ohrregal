@@ -61,9 +61,28 @@ final class CarPlayDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         steuerung.presentTemplate(CPAlertTemplate(titleVariants: [text, "Wiedergabe fehlgeschlagen"], actions: [ok]), animated: true, completion: nil)
     }
 
+    /// Nach dem Ende eines Hörbuchs den nächsten Teil der Reihe anbieten.
+    private var angeboten: String?
+
+    @MainActor private func naechstenTeilZeigen(_ h: Hoerbuch) {
+        guard angeboten != h.id, let steuerung, steuerung.presentedTemplate == nil else { return }
+        angeboten = h.id
+        let ja = CPAlertAction(title: "Weiterhören", style: .default) { [weak self] _ in
+            self?.steuerung?.dismissTemplate(animated: true, completion: nil)
+            Task { @MainActor in await geteilterPlayer.spiele(hoerbuch: h) }
+        }
+        let nein = CPAlertAction(title: "Später", style: .cancel) { [weak self] _ in
+            geteilterPlayer.naechstenTeilVerwerfen()
+            self?.steuerung?.dismissTemplate(animated: true, completion: nil)
+        }
+        steuerung.presentTemplate(CPAlertTemplate(titleVariants: ["Nächster Teil: \(h.titel)", "Nächster Teil der Reihe"], actions: [ja, nein]),
+                                  animated: true, completion: nil)
+    }
+
     @MainActor private func knoepfeSetzen() {
         let player = geteilterPlayer
         if let n = player.schlafFrage { schlafFrageZeigen(n) }
+        if let n = player.naechsterTeil { naechstenTeilZeigen(n) }
         if let fehler = player.fehler { fehlerZeigen(fehler) } else { gezeigterFehler = nil }
         if player.istHoerbuch {
             let tempo = CPNowPlayingPlaybackRateButton { _ in

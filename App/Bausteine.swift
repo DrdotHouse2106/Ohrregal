@@ -131,6 +131,24 @@ extension View {
     }
 }
 
+/// Nach dem Ende eines Hörbuchs den nächsten Teil der Reihe anbieten. Gestartet wird nur auf Antippen.
+struct NaechsterTeilHinweis: ViewModifier {
+    @Environment(Player.self) private var player
+    var aktiv = true
+
+    func body(content: Content) -> some View {
+        content.alert("Weiter in der Reihe?",
+                      isPresented: Binding(get: { aktiv && player.naechsterTeil != nil }, set: { if !$0 { player.naechstenTeilVerwerfen() } }),
+                      presenting: player.naechsterTeil) { h in
+            // Das Hörbuch wird hier festgehalten: Beim Schließen des Hinweises ist das Angebot schon verworfen.
+            Button("Weiterhören") { Task { await player.spiele(hoerbuch: h) } }
+            Button("Später", role: .cancel) {}
+        } message: { h in
+            Text("Das Hörbuch ist zu Ende. Der nächste Teil der Reihe ist „\(h.titel)“.")
+        }
+    }
+}
+
 /// Fortschritt im Quallen-Verlauf, z. B. unten auf dem Cover eines angefangenen Hörbuchs.
 struct Fortschrittsbalken: View {
     let anteil: Double

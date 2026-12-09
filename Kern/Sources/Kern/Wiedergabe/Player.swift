@@ -150,6 +150,7 @@ public final class Player {
     public func spiele(_ titel: [Titel], ab start: Int = 0, quelle: String? = nil) {
         guard let client, !titel.isEmpty else { return }
         lauf += 1
+        naechsterTeil = nil
         folgenListe = []
         self.quelle = quelle
         beendeHoerbuch()
@@ -169,6 +170,7 @@ public final class Player {
     public func spiele(sender: Sender) {
         guard let url = URL(string: sender.streamUrl) else { return }
         lauf += 1
+        naechsterTeil = nil
         beendeHoerbuch()
         istHoerbuch = false
         istRadio = true
@@ -210,6 +212,7 @@ public final class Player {
         lauf += 1
         let nummer = lauf
         fehler = nil
+        naechsterTeil = nil
         wartetSeit = Date()
         beendeHoerbuch()
         pauseGrund = "wechsel"
@@ -269,7 +272,7 @@ public final class Player {
             nowPlaying()
             // Was man hört, kommt automatisch aufs iPhone.
             if offline == nil, let hoerbuch, Offline.geteilt.hoerbuecherAutomatisch {
-                Task { try? await Offline.geteilt.lade(hoerbuch: hoerbuch, abs) }
+                Task { try? await Offline.geteilt.lade(hoerbuch: hoerbuch, abs, automatisch: true) }
             }
             // Was sonst noch offen ist (andere Hörbücher), nebenbei nachtragen.
             Task { await Offline.geteilt.nachtragen(abs) }
@@ -709,11 +712,27 @@ public final class Player {
             try? await abs.markiere(id, folge: folge, gehoert: true)
             // Inzwischen wurde etwas anderes gestartet.
             guard nummer == lauf else { return }
+            if folge == nil { await naechstenTeilSuchen(nach: id, abs, nummer) }
             // In „Alle neuen Folgen“ kann die nächste Folge zu einem anderen Podcast gehören.
             if folge != nil, let naechste {
                 await spiele(folge: naechste, podcast: naechste.libraryItemId ?? id, podcastTitel: naechste.podcastTitel ?? podcastTitel)
             }
         }
+    }
+
+    /// Nach dem Ende eines Hörbuchs: der nächste Teil der Reihe. Wird nur angeboten, nie von selbst gestartet.
+    public private(set) var naechsterTeil: Hoerbuch?
+
+    public func naechstenTeilVerwerfen() { naechsterTeil = nil }
+
+    private func naechstenTeilSuchen(nach id: String, _ abs: AudiobookshelfClient, _ nummer: Int) async {
+        guard let voll = try? await abs.hoerbuch(id), let reihe = voll.media.metadata.reihen.first, let bibliothek = voll.libraryId,
+              let teile = try? await abs.hoerbuecher(in: bibliothek, filter: "series", wert: reihe.id) else { return }
+        let gehoert = (try? await abs.fertigGehoert()) ?? []
+        guard nummer == lauf, let naechster = Hoerbuch.naechsterTeil(nach: id, in: teile, gehoert: gehoert) else { return }
+        naechsterTeil = naechster
+        // Ist automatisches Laden an, liegt der nächste Teil schon auf dem iPhone, wenn man weiterhört.
+        if Offline.geteilt.hoerbuecherAutomatisch { try? await Offline.geteilt.lade(hoerbuch: naechster, abs, automatisch: true) }
     }
 
     /// „Alle neuen Folgen“: Warteschlange quer über die Lieblings-Podcasts (neueste zuerst).

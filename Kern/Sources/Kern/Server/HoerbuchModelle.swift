@@ -66,6 +66,14 @@ public struct Hoerbuch: Decodable, Hashable, Identifiable, Sendable {
     public var autor: String { media.metadata.authorName ?? "" }
 }
 
+extension Hoerbuch {
+    /// Nächster Teil nach `id` in einer nach Teil sortierten Reihe; schon gehörte werden übersprungen.
+    public static func naechsterTeil(nach id: String, in reihe: [Hoerbuch], gehoert: Set<String> = []) -> Hoerbuch? {
+        guard let i = reihe.firstIndex(where: { $0.id == id }) else { return nil }
+        return reihe[(i + 1)...].first { !gehoert.contains($0.id) }
+    }
+}
+
 public struct Kapitel: Codable, Hashable, Sendable {
     public let start: Double
     public let end: Double

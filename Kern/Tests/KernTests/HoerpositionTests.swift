@@ -53,3 +53,18 @@ final class NachtragenTests: XCTestCase {
         XCTAssertEqual(s.geaendert, Date(timeIntervalSince1970: 1_765_230_000))
     }
 }
+
+final class ReiheTests: XCTestCase {
+    private func buch(_ id: String) -> Hoerbuch {
+        try! JSONDecoder().decode(Hoerbuch.self, from: Data(#"{"id":"\#(id)","media":{"metadata":{"title":"Teil \#(id)"}}}"#.utf8))
+    }
+
+    func testNaechsterTeil() {
+        let reihe = ["1", "2", "3", "4"].map(buch)
+        XCTAssertEqual(Hoerbuch.naechsterTeil(nach: "2", in: reihe)?.id, "3")
+        // Schon gehörte Teile werden übersprungen.
+        XCTAssertEqual(Hoerbuch.naechsterTeil(nach: "2", in: reihe, gehoert: ["3"])?.id, "4")
+        XCTAssertNil(Hoerbuch.naechsterTeil(nach: "4", in: reihe))
+        XCTAssertNil(Hoerbuch.naechsterTeil(nach: "x", in: reihe))
+    }
+}

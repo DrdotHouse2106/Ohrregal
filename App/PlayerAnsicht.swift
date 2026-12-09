@@ -172,6 +172,7 @@ struct VollPlayer: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(LinearGradient(colors: [Farben.violett.opacity(0.45), Farben.hintergrund], startPoint: .top, endPoint: .bottom))
         .presentationDragIndicator(.visible)
+        .modifier(NaechsterTeilHinweis())
         .sheet(isPresented: $kapitelOffen) { KapitelListe() }
         .sheet(isPresented: $warteschlangeOffen) { WarteschlangeView() }
         .sheet(isPresented: $songtextOffen) { if let t = player.aktuell { SongtextView(titel: t) } }

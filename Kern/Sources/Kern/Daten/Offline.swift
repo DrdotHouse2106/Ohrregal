@@ -16,6 +16,8 @@ public struct OfflineHoerbuch: Codable, Identifiable, Sendable {
     public var podcast: String?
     /// Wann die Stelle zuletzt gemerkt wurde (für den Vergleich mit dem Stand des Servers beim Nachtragen).
     public var positionUm: Date?
+    /// Automatisch geladen (beim Hören oder als nächster Teil der Reihe); wird wieder gelöscht, wenn es fertig gehört ist.
+    public var automatisch: Bool?
 
     public struct Datei: Codable, Sendable {
         public let name: String
@@ -145,7 +147,7 @@ public final class Offline {
         speichern()
     }
 
-    public func lade(hoerbuch: Hoerbuch, _ abs: AudiobookshelfClient) async throws {
+    public func lade(hoerbuch: Hoerbuch, _ abs: AudiobookshelfClient, automatisch: Bool = false) async throws {
         guard !hoerbuecher.contains(where: { $0.id == hoerbuch.id }) else { return }
         let voll = try await abs.dateien(hoerbuch.id)
         guard !voll.dateien.isEmpty else { throw ServerFehler("Das Hörbuch hat keine Dateien.") }
@@ -155,8 +157,9 @@ public final class Offline {
             dateien.append(.init(name: String(format: "%03d.%@", i, d.endung), start: start))
             start += d.dauer
         }
-        let neu = OfflineHoerbuch(id: hoerbuch.id, titel: hoerbuch.titel, autor: hoerbuch.autor,
+        var neu = OfflineHoerbuch(id: hoerbuch.id, titel: hoerbuch.titel, autor: hoerbuch.autor,
                                   dauer: voll.dauer ?? start, kapitel: voll.kapitel, dateien: dateien)
+        neu.automatisch = automatisch
         hoerbuecher.append(neu)
         fortschritt["h:\(hoerbuch.id)"] = 0
         speichern()
@@ -204,6 +207,14 @@ public final class Offline {
     }
 
     // MARK: Löschen
+
+    /// Automatisch geladene Hörbücher, die fertig gehört sind, wieder löschen (wie bei Podcast-Folgen).
+    /// Von Hand Geladenes bleibt, ebenso Stellen, die noch nicht gemeldet sind.
+    public func aufraeumen(gehoert: Set<String>) {
+        for h in hoerbuecher where h.automatisch == true && h.podcast == nil && !h.positionOffen && gehoert.contains(h.id) {
+            loesche(hoerbuch: h.id)
+        }
+    }
 
     public func loesche(hoerbuch id: String) {
         abbrechen("h|\(id)|")

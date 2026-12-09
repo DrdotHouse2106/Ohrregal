@@ -218,6 +218,7 @@ struct Hauptansicht: View {
         } message: {
             Text(player.fehler ?? "")
         }
+        .modifier(NaechsterTeilHinweis(aktiv: !playerOffen))
         .onChange(of: sitzung.sprung) { springen() }
         .onChange(of: phase) { if phase == .background { Task { await Protokoll.geteilt.abschicken() } } }
         .onAppear { springen() }

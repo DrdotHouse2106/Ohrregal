@@ -360,10 +360,11 @@ struct HoerbuchView: View {
                     Text(stundenText(dauer)).font(.caption).foregroundStyle(Farben.textGedaempft)
                 }
                 if let stand = Gehoert.geteilt.fortschritt(hoerbuch.id, player) {
+                    let prozent = Int((stand.anteil * 100).rounded())
+                    let beiTempo = player.tempo != 1 ? " bei " + tempoText(player.tempo) : ""
                     VStack(spacing: 4) {
                         Fortschrittsbalken(anteil: stand.anteil)
-                        Text("\(Int((stand.anteil * 100).rounded())) % gehört · \(restText(stand.rest, tempo: player.tempo))"
-                             + (player.tempo != 1 ? " bei \(tempoText(player.tempo))" : ""))
+                        Text("\(prozent) % gehört · " + restText(stand.rest, tempo: player.tempo) + beiTempo)
                             .font(.caption).foregroundStyle(Farben.textGedaempft)
                     }
                     .accessibilityElement(children: .combine)

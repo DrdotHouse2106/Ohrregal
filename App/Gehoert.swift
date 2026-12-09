@@ -16,6 +16,8 @@ final class Gehoert {
         staende = neu
         // Gehörte Podcast-Folgen zählen nicht als „ganzer Eintrag gehört“.
         ids = Set(neu.values.filter { $0.isFinished == true && $0.episodeId == nil }.map(\.libraryItemId))
+        // Automatisch Geladenes, das fertig gehört ist, wieder vom iPhone nehmen (nicht das, was gerade läuft).
+        Offline.geteilt.aufraeumen(gehoert: ids.subtracting([geteilterPlayer.hoerbuchItemId].compactMap { $0 }))
     }
 
     /// Fortschritt eines angefangenen Hörbuchs (0…1) und Buchsekunden bis zum Schluss; läuft es gerade, die Stelle des Players.
