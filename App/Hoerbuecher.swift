@@ -202,12 +202,17 @@ private struct Zeile: View {
 
 struct HoerbuchKarte: View {
     @Environment(Sitzung.self) private var sitzung
+    @Environment(Player.self) private var player
     let hoerbuch: Hoerbuch
     var groesse: CGFloat = 160
 
     var body: some View {
+        let stand = Gehoert.geteilt.fortschritt(hoerbuch.id, player)
         VStack(alignment: .leading, spacing: 4) {
             Cover(url: sitzung.hoerbuchClient?.coverURL(hoerbuch.id, stand: hoerbuch.updatedAt), groesse: groesse)
+                .overlay(alignment: .bottom) {
+                    if let stand { Fortschrittsbalken(anteil: stand.anteil).padding(6) }
+                }
                 .overlay(alignment: .topTrailing) {
                     if Gehoert.geteilt.ids.contains(hoerbuch.id) {
                         Image(systemName: "checkmark.circle.fill").font(.title3)
@@ -215,10 +220,14 @@ struct HoerbuchKarte: View {
                     }
                 }
             Text(hoerbuch.titel).font(.subheadline).lineLimit(1)
-            Text(hoerbuch.autor).font(.caption).foregroundStyle(Farben.textGedaempft).lineLimit(1)
+            // Angefangen: Restzeit vor dem Autor, in derselben Zeile (gleiche Höhe aller Karten).
+            Text([stand.map { restText($0.rest, tempo: player.tempo) }, hoerbuch.autor].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.caption).foregroundStyle(Farben.textGedaempft).lineLimit(1)
         }
         .frame(width: groesse, alignment: .leading)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(Gehoert.geteilt.ids.contains(hoerbuch.id) ? "gehört" : stand.map { "\(Int(($0.anteil * 100).rounded())) Prozent gehört" } ?? "")
     }
 }
 
@@ -328,9 +337,8 @@ struct HoerbuchView: View {
         }
     }
 
-    private var istGeladen: Bool {
-        player.istHoerbuch && player.anzeige?.cover == sitzung.hoerbuchClient?.coverURL(hoerbuch.id)
-    }
+    /// Dieses Hörbuch ist im Player.
+    private var istGeladen: Bool { player.hoerbuchItemId == hoerbuch.id }
 
     var body: some View {
         ScrollView {
@@ -350,6 +358,15 @@ struct HoerbuchView: View {
                 }
                 if let dauer = h.media.duration {
                     Text(stundenText(dauer)).font(.caption).foregroundStyle(Farben.textGedaempft)
+                }
+                if let stand = Gehoert.geteilt.fortschritt(hoerbuch.id, player) {
+                    VStack(spacing: 4) {
+                        Fortschrittsbalken(anteil: stand.anteil)
+                        Text("\(Int((stand.anteil * 100).rounded())) % gehört · \(restText(stand.rest, tempo: player.tempo))"
+                             + (player.tempo != 1 ? " bei \(tempoText(player.tempo))" : ""))
+                            .font(.caption).foregroundStyle(Farben.textGedaempft)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
                 Button {
                     // Läuft dieses Hörbuch schon, schaltet der Knopf nur Pause/Weiter um.

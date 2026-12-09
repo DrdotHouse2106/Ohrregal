@@ -102,6 +102,9 @@ struct VollPlayer: View {
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(Farben.textGedaempft)
+                if player.istHoerbuch, player.dauer > 0 {
+                    Text(restzeit).font(.caption).foregroundStyle(Farben.textGedaempft).lineLimit(1).minimumScaleFactor(0.8)
+                }
             }
             HStack(spacing: 50) {
                 Button { player.zurueck() } label: {
@@ -178,9 +181,18 @@ struct VollPlayer: View {
         }
     }
 
-    private func tempoText(_ t: Float) -> String {
-        (t == t.rounded() ? String(format: "%.0f", t) : String(format: "%g", t)).replacingOccurrences(of: ".", with: ",") + "×"
+    /// „noch 12 Min. im Kapitel · 5 Std. 3 Min. im Buch“, in echter Zeit beim eingestellten Tempo.
+    private var restzeit: String {
+        let stelle = ziehen ?? player.zeit, tempo = Double(player.tempo)
+        let ganz = Restzeit.text(Restzeit.sekunden(von: stelle, bis: player.dauer, tempo: tempo))
+        guard let k = player.aktuellesKapitel else { return "noch \(ganz) " + (player.hoerbuchItemId != nil ? "im Buch" : "in der Folge") }
+        return "noch \(Restzeit.text(Restzeit.sekunden(von: stelle, bis: k.end, tempo: tempo))) im Kapitel · \(ganz) im Buch"
     }
+}
+
+/// „1,5×“
+func tempoText(_ t: Float) -> String {
+    (t == t.rounded() ? String(format: "%.0f", t) : String(format: "%g", t)).replacingOccurrences(of: ".", with: ",") + "×"
 }
 
 struct KapitelListe: View {

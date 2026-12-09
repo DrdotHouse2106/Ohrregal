@@ -109,6 +109,8 @@ struct StartView: View {
     private func laden(neu: Bool = false) async {
         if !geladen, let vorrat = StartVorrat.laden() { anwenden(vorrat) }
         hoerbuecher = (try? await sitzung.hoerbuchClient?.angefangen()) ?? hoerbuecher
+        // Hörstände für die Fortschrittsbalken.
+        if let abs = sitzung.hoerbuchClient { await Gehoert.geteilt.laden(abs) }
         neueFolgen = (try? await sitzung.hoerbuchClient?.neueFolgen(anzahl: 10)) ?? neueFolgen
         if !neu, let vorrat = StartVorrat.laden(), Date().timeIntervalSince(vorrat.zeit) < 6 * 3600 { return }
         do {

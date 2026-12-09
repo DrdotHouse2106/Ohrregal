@@ -131,6 +131,27 @@ extension View {
     }
 }
 
+/// Fortschritt im Quallen-Verlauf, z. B. unten auf dem Cover eines angefangenen Hörbuchs.
+struct Fortschrittsbalken: View {
+    let anteil: Double
+
+    var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Farben.flaecheHervorgehoben)
+                Capsule().fill(Farben.verlauf).frame(width: g.size.width * min(max(anteil, 0), 1))
+            }
+        }
+        .frame(height: 4)
+        .accessibilityHidden(true)
+    }
+}
+
+/// „noch 42 Min.“ in echter Zeit beim eingestellten Tempo.
+func restText(_ buchsekunden: Double, tempo: Float) -> String {
+    "noch " + Restzeit.text(Restzeit.sekunden(von: 0, bis: buchsekunden, tempo: Double(tempo)))
+}
+
 struct Cover: View {
     @Environment(\.client) private var client
     var id: String?
