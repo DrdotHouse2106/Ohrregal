@@ -76,6 +76,29 @@ class Schleife(unittest.TestCase):
         with h.db() as v:
             self.assertEqual(sorted(r[0] for r in v.execute("SELECT uid FROM ereignis")), ["a", "c"])
 
+    def test_hoerspiel_und_lesung_gleichen_titels(self):
+        """Lesung in ABS verhindert kein Hörspiel gleichen Titels und umgekehrt (Fall „Todesurteil“, 10.12.2026)."""
+        import sqlite3
+        pfad = self.tmp.name + "/abs.db"
+        v = sqlite3.connect(pfad)
+        v.executescript("""
+            CREATE TABLE books (id TEXT, asin TEXT, genres TEXT, tags TEXT);
+            CREATE TABLE libraries (id TEXT, name TEXT);
+            CREATE TABLE libraryItems (id TEXT, mediaId TEXT, mediaType TEXT, isMissing INTEGER, title TEXT,
+                                       authorNamesFirstLast TEXT, relPath TEXT, libraryId TEXT);
+            INSERT INTO libraries VALUES ('l1', 'Hörbücher');
+            INSERT INTO books VALUES ('b1', 'B00LESUNG', '["Hörbuch"]', '[]');
+            INSERT INTO libraryItems VALUES ('li1', 'b1', 'book', 0, 'Todesurteil (ungekürzt)', 'Mara Quell',
+                                             'Mara Quell/Reihe/Todesurteil', 'l1');
+        """)
+        v.commit(); v.close()
+        h.E.abs_db = pfad
+        self.assertEqual(h.abs_vorhanden("B00LESUNG", "Todesurteil", "Mara Quell"), "li1")   # ASIN
+        self.assertEqual(h.abs_vorhanden(None, "Todesurteil", "Mara Quell"), "li1")          # Titel, beide Lesung
+        self.assertIsNone(h.abs_vorhanden("B0HOERSP", "Todesurteil – Das ungekürzte Hörspiel", "Mara Quell"))
+        self.assertIsNone(h.abs_vorhanden("B0HOERSP", "Todesurteil", "Mara Quell", hoerspiel=1))
+        self.assertEqual(h.abs_titel("li1"), "Todesurteil (ungekürzt)")
+
 
 if __name__ == "__main__":
     unittest.main()

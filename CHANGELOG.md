@@ -8,6 +8,17 @@ So zählen die Versionen:
 - **TV-App:** `0.1.<Laufnummer des Ablaufs „TV-App“>`, zu sehen am Fernseher unter Einstellungen. Jede Fassung liegt als Release `tv-0.1.<Nummer>` vor.
 - **Server-Dienst:** eigene Nummer (`VERSION` in `Dienst/hoerbuch_wunsch.py`), abrufbar unter `/wunsch-api/status`.
 
+## 10.12.2026
+
+### Server-Dienst 2.11.4
+
+- **Hörspiel und Lesung getrennt:** Ein Hörspiel lässt sich wünschen, auch wenn die Lesung gleichen Titels schon in Audiobookshelf liegt, und umgekehrt. Über die ASIN zählt weiterhin jede Fassung.
+- „Schon vorhanden“ nennt jetzt den Titel, der in der Bibliothek gefunden wurde.
+
+### iPhone-App
+
+- Beim Hörbuch-Wünschen steht bei „schon vorhanden“, was gefunden wurde, z. B. „In deiner Bibliothek ist schon „Todesurteil (ungekürzt)““.
+
 ## 09.12.2026
 
 ### iPhone-App

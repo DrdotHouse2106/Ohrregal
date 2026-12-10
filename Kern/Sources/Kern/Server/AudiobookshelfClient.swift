@@ -429,7 +429,8 @@ public final class AudiobookshelfClient {
 
     public enum WunschErgebnis: Sendable {
         case angenommen(Wunsch)
-        case schonVorhanden(absItemId: String?)
+        /// titel: was in der Bibliothek gefunden wurde (kann eine andere Fassung sein, z. B. Lesung statt Hörspiel)
+        case schonVorhanden(absItemId: String?, titel: String?)
     }
 
     public func wuensche(_ treffer: BuchTreffer) async throws -> WunschErgebnis {
@@ -445,8 +446,9 @@ public final class AudiobookshelfClient {
         switch code {
         case 200, 201: return .angenommen(try JSONDecoder().decode(Wunsch.self, from: daten))
         case 409:
-            struct Vorhanden: Decodable { let absItemId: String? }
-            return .schonVorhanden(absItemId: (try? JSONDecoder().decode(Vorhanden.self, from: daten))?.absItemId)
+            struct Vorhanden: Decodable { let absItemId: String?; let titel: String? }
+            let v = try? JSONDecoder().decode(Vorhanden.self, from: daten)
+            return .schonVorhanden(absItemId: v?.absItemId, titel: v?.titel)
         default: throw Self.fehler(daten, code)
         }
     }

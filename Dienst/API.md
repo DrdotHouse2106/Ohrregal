@@ -66,7 +66,7 @@ Body: `asin`, `titel`, `autor`, `sprecher`, `reihe`, `teil`, `laufzeitMin`, `spr
 |---|---|
 | `201` | neuer Wunsch, Body = Wunsch-Objekt |
 | `200` | dieselbe ASIN ist schon gewünscht (auch von anderem Benutzer); bestehender Wunsch zurück, kein doppelter Download |
-| `409 schon_vorhanden` | liegt schon in Audiobookshelf, mit `absItemId`. Der Server prüft das selbst, der Abgleich in der App ist nur die Vorschau. |
+| `409 schon_vorhanden` | liegt schon in Audiobookshelf, mit `absItemId` und `titel` (was gefunden wurde). Über Titel und Autor zählt nur dieselbe Art: Eine Lesung in ABS verhindert kein Hörspiel gleichen Titels und umgekehrt (ab 2.11.4). Der Server prüft das selbst, der Abgleich in der App ist nur die Vorschau. |
 | `400 ungueltig` | Pflichtfelder fehlen |
 
 ### `GET /wunsch`

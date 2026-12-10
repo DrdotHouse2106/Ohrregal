@@ -39,7 +39,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.11.3"
+VERSION = "2.11.4"
 
 
 def env(name, standard=None, pflicht=False):
@@ -509,8 +509,12 @@ def abs_db():
         return None
 
 
-def abs_vorhanden(asin, titel, autor):
-    """absItemId, falls das Buch schon in der Bibliothek ist."""
+def abs_vorhanden(asin, titel, autor, hoerspiel=None):
+    """absItemId, falls das Buch schon in der Bibliothek ist. Über die ASIN immer; über Titel und Autor nur,
+    wenn beide dieselbe Art sind (Hörspiel oder Lesung): Eine Lesung in ABS verhindert kein Hörspiel gleichen Titels.
+    hoerspiel=None: aus dem Titel ableiten („… Das ungekürzte Hörspiel“)."""
+    if hoerspiel is None:
+        hoerspiel = "hoerspiel" in norm(titel).split()
     v = abs_db()
     if not v:
         return None
@@ -522,8 +526,12 @@ def abs_vorhanden(asin, titel, autor):
                 return z[0]
         nt, na = norm(titel), nachname(autor)
         tw = set(woerter(kurztitel(titel)))
-        for lid, t, a, rel in v.execute("SELECT id, title, authorNamesFirstLast, relPath FROM libraryItems "
-                                        "WHERE mediaType='book' AND isMissing=0"):
+        for lid, t, a, rel, genres, tags, bib in v.execute(
+                "SELECT li.id, li.title, li.authorNamesFirstLast, li.relPath, b.genres, b.tags, l.name FROM libraryItems li "
+                "LEFT JOIN books b ON b.id=li.mediaId LEFT JOIN libraries l ON l.id=li.libraryId "
+                "WHERE li.mediaType='book' AND li.isMissing=0"):
+            if ("hoerspiel" in norm(f"{t} {rel} {genres} {tags} {bib}").split()) != bool(hoerspiel):
+                continue  # andere Art (Hörspiel bzw. Lesung)
             if norm(t or "") == nt and na and na in norm(a or ""):
                 return lid
             # Nicht zugeordnete Bücher: Titelwörter und Autor im Ordnernamen bzw. Titel
@@ -535,6 +543,20 @@ def abs_vorhanden(asin, titel, autor):
     finally:
         v.close()
     return None
+
+
+def abs_titel(lid):
+    """Titel eines ABS-Eintrags (für die Meldung „schon vorhanden“)."""
+    v = abs_db()
+    if not v:
+        return None
+    try:
+        z = v.execute("SELECT title FROM libraryItems WHERE id=?", (lid,)).fetchone()
+        return z[0] if z else None
+    except sqlite3.Error:
+        return None
+    finally:
+        v.close()
 
 
 def abs_item_zu_pfad(pfad):
@@ -756,7 +778,7 @@ def bearbeite_suche(w):
         setze(wid, hoerspiel=hs)
         with db() as v:
             w = v.execute("SELECT * FROM wunsch WHERE id=?", (wid,)).fetchone()
-    vorhanden = abs_vorhanden(w["asin"], w["titel"], w["autor"])
+    vorhanden = abs_vorhanden(w["asin"], w["titel"], w["autor"], w["hoerspiel"])
     if vorhanden:
         setze(wid, status="da", absItemId=vorhanden, hinweis="war schon in der Bibliothek")
         melden(w, "da")
@@ -1053,7 +1075,7 @@ def reihe_abgleichen(r):
         return
     neu = 0
     for t in teile:
-        in_abs = 1 if abs_vorhanden(t["asin"], t["titel"], t["autor"]) else 0
+        in_abs = 1 if abs_vorhanden(t["asin"], t["titel"], t["autor"], t["hoerspiel"]) else 0
         with DB_SPERRE, db() as v:
             v.execute("INSERT INTO reihe_teil VALUES (?,?,?,?,?) ON CONFLICT(reihe, asin) DO UPDATE SET "
                       "teil=excluded.teil, titel=excluded.titel, inAbs=excluded.inAbs",
@@ -2641,10 +2663,10 @@ class Schnittstelle(BaseHTTPRequestHandler):
                     if z["benutzer"] != name:
                         v.execute("INSERT OR IGNORE INTO interesse VALUES (?,?)", (z["id"], name))
                     return self.antworte(200, als_json(z))
-        vorhanden = abs_vorhanden(w["asin"], w["titel"], w["autor"])
+        vorhanden = abs_vorhanden(w["asin"], w["titel"], w["autor"], audible_hoerspiel(w["asin"], w["titel"]))
         if vorhanden:
             return self.fehler(409, "schon_vorhanden", "Das Hörbuch ist schon in der Bibliothek",
-                               absItemId=vorhanden)
+                               absItemId=vorhanden, titel=abs_titel(vorhanden))
         wid = "w_" + secrets.token_hex(4)
         t = jetzt().isoformat()
         with DB_SPERRE, db() as v:

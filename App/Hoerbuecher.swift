@@ -797,8 +797,8 @@ struct TrefferView: View {
                 wunsch = w
                 meldung = "Du bekommst Bescheid, sobald es da ist."
                 await Benachrichtigungen.erlaubnisHolen()
-            case .schonVorhanden(let id):
-                meldung = "Ist schon in deiner Bibliothek."
+            case .schonVorhanden(let id, let titel):
+                meldung = titel.map { "In deiner Bibliothek ist schon „\($0)“." } ?? "Ist schon in deiner Bibliothek."
                 vorhanden = id
             }
         } catch {
