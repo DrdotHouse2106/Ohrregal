@@ -13,13 +13,24 @@ struct SucheView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Farben.hintergrund)
             .safeAreaInset(edge: .bottom) {
-                // Nichts gefunden? Direkt in Ohrwurm (sonst bei Lidarr) weitersuchen und wünschen.
-                if text.count >= 2 && sitzung.dienstDa && (sitzung.ohrwurmDa || sitzung.lidarrDa) {
-                    NavigationLink(value: sitzung.ohrwurmDa ? Ziel.ohrwurm(text) : Ziel.musikwuensche(text)) {
-                        Label("„\(text)“ fehlt? \(sitzung.ohrwurmDa ? "Musik wünschen" : "Bei Lidarr wünschen")", systemImage: "sparkles")
-                            .frame(maxWidth: .infinity).padding(.vertical, 10)
+                // Nichts gefunden? Gleich wünschen: Hörbuch/Hörspiel (Audible) und Musik (Ohrwurm, sonst Lidarr).
+                // Hörbuch zuerst, wenn die Treffer Hörbücher sind.
+                let hoerbuch = sitzung.dienstDa && sitzung.hoerbuchClient != nil
+                let musik = sitzung.dienstDa && (sitzung.ohrwurmDa || sitzung.lidarrDa)
+                if text.count >= 2 && (hoerbuch || musik) {
+                    VStack(spacing: 6) {
+                        Text("„\(text)“ fehlt?").font(.caption).foregroundStyle(Farben.textGedaempft)
+                        HStack {
+                            if hoerbuch && !hoerbuecher.isEmpty { hoerbuchKnopf }
+                            if musik {
+                                NavigationLink(value: sitzung.ohrwurmDa ? Ziel.ohrwurm(text) : Ziel.musikwuensche(text)) {
+                                    Label("Musik wünschen", systemImage: "music.note").frame(maxWidth: .infinity).padding(.vertical, 8)
+                                }
+                            }
+                            if hoerbuch && hoerbuecher.isEmpty { hoerbuchKnopf }
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    .buttonStyle(.bordered)
                     .padding(.horizontal)
                     .padding(.bottom, 6)
                 }
@@ -35,6 +46,12 @@ struct SucheView: View {
                 hoerbuecher = await buecher
                 Protokoll.geteilt.merke("suche", wert: text)
             }
+    }
+
+    private var hoerbuchKnopf: some View {
+        NavigationLink(value: Ziel.hoerbuchWuensche(text)) {
+            Label("Hörbuch wünschen", systemImage: "book").frame(maxWidth: .infinity).padding(.vertical, 8)
+        }
     }
 
     /// Hörbücher aus allen Bibliotheken von Audiobookshelf.

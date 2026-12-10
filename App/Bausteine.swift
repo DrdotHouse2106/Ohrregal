@@ -40,6 +40,8 @@ extension View {
 /// springt SwiftUI sonst gelegentlich zurück, statt die Seite zu öffnen.
 enum Ziel: Hashable {
     case kuenstler, alben, playlists, favoriten, wuensche
+    /// „Hörbuch wünschen“ mit Suchbegriff (aus der Suche)
+    case hoerbuchWuensche(String)
     case bibliothek(Bibliothek)
     case genre(Bibliothek, String, [String])
     /// Hörbuch, von dem nur die Audiobookshelf-ID bekannt ist (z. B. fertiger Wunsch).
@@ -69,6 +71,7 @@ enum Ziel: Hashable {
         case .playlists: PlaylistListe()
         case .favoriten: FavoritenView()
         case .wuensche: WunschView()
+        case .hoerbuchWuensche(let text): WunschView(text: text)
         case .bibliothek(let b): BibliothekView(bibliothek: b)
         case .genre(let b, let g, let originale): BibliothekView(bibliothek: b, genre: g, genres: originale)
         case .hoerbuch(let id): HoerbuchLaden(id: id)

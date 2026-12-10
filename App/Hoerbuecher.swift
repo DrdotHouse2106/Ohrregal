@@ -482,7 +482,7 @@ func stundenText(_ sekunden: Double) -> String {
 /// Hörbücher bei Audible suchen und über den Dienst „Hörbuchwunsch“ laden lassen.
 struct WunschView: View {
     @Environment(Sitzung.self) private var sitzung
-    @State private var text = ""
+    @State var text = ""
     @State private var treffer: [BuchTreffer] = []
     @State private var wuensche: [Wunsch] = []
     @State private var reihen: [GefolgteReihe] = []
@@ -575,6 +575,8 @@ struct WunschView: View {
                  : "Der Wunsch wird zurückgezogen; ein laufender Download wird abgebrochen.")
         }
         .task {
+            // Aus der Suche gekommen: gleich bei Audible suchen.
+            if !text.isEmpty, treffer.isEmpty { await suchen() }
             // Liste aktualisieren, solange sie offen ist.
             while !Task.isCancelled {
                 await liste()

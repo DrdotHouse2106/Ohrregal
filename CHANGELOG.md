@@ -17,6 +17,7 @@ So zählen die Versionen:
 
 ### iPhone-App
 
+- **Suchen:** Unter den Ergebnissen gibt es jetzt beide Wege, „Hörbuch wünschen“ (Audible, mit dem Suchbegriff) und „Musik wünschen“. Sind die Treffer Hörbücher, steht Hörbuch vorn.
 - Beim Hörbuch-Wünschen steht bei „schon vorhanden“, was gefunden wurde, z. B. „In deiner Bibliothek ist schon „Todesurteil (ungekürzt)““.
 
 ## 09.12.2026
