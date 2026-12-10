@@ -12,7 +12,7 @@ So zählen die Versionen:
 
 ### Server-Dienst 2.11.5
 
-- **Reihe folgen merkt sich die Art:** Von einem Hörspiel aus gefolgt werden nur Hörspiele gewünscht, von einer Lesung aus nur Lesungen. Teile, die es nur in der anderen Art gibt, werden genannt („Teil 3 gibt es noch nicht als Hörspiel“) statt ersatzweise geladen. Die App zeigt bei gefolgten Reihen „Hörspiele“ bzw. „Lesungen“.
+- **Reihe folgen wünscht beide Fassungen:** je Teil die beste Lesung und, falls es eines gibt, das beste Hörspiel. Ein später erscheinendes Hörspiel kommt bei der nächsten täglichen Prüfung dazu. Was schon in Audiobookshelf liegt, zählt je Fassung.
 
 ### Server-Dienst 2.11.4
 
