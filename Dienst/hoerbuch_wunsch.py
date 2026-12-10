@@ -39,7 +39,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.11.4"
+VERSION = "2.11.5"
 
 
 def env(name, standard=None, pflicht=False):
@@ -203,6 +203,8 @@ def db_anlegen():
             """)
         if "hoerspiel" not in spalten:
             v.execute("ALTER TABLE wunsch ADD COLUMN hoerspiel INTEGER")
+        if "hoerspiel" not in {z[1] for z in v.execute("PRAGMA table_info(reihe)")}:  # Art der Reihe (None = beliebig)
+            v.execute("ALTER TABLE reihe ADD COLUMN hoerspiel INTEGER")
         if "geladenAm" not in spalten:  # Zeitpunkte der Downloads, gegen Schleifen
             v.execute("ALTER TABLE wunsch ADD COLUMN geladenAm TEXT NOT NULL DEFAULT '[]'")
         # Bis 2.11.0 sperrte NZBgeek den User-Agent (403, ab 25.11.2026). Dabei verworfene NZBgeek-Treffer
@@ -1024,8 +1026,9 @@ def reihe_von_asin(asin, reihe_name):
     return passend[0].get("asin"), passend[0].get("title")
 
 
-def reihe_teile(reihe_asin, sprache):
-    """Erschienene Teile der Reihe in der gewünschten Sprache, je Teilnummer einer."""
+def reihe_teile(reihe_asin, sprache, hoerspiel=None):
+    """Erschienene Teile der Reihe in der gewünschten Sprache, je Teilnummer einer. Mit hoerspiel (0/1) nur Teile
+    dieser Art. Gibt (Teile, Teilnummern, die es nur in der anderen Art gibt) zurück."""
     rel = (audible(f"products/{reihe_asin}", response_groups="relationships").get("product") or {}) \
         .get("relationships") or []
     kinder = [x for x in rel if x.get("relationship_type") == "series"
@@ -1038,7 +1041,7 @@ def reihe_teile(reihe_asin, sprache):
     nummer = {x["asin"]: (x.get("sequence") or "").strip() for x in kinder}
     sprache_lang = SPRACHEN.get((sprache or "de")[:2], "")
     heute = jetzt().date().isoformat()
-    beste = {}
+    beste, andere_art = {}, set()
     for p in produkte:
         teil = nummer.get(p.get("asin"), "")
         if not re.fullmatch(r"\d+(\.\d+)?", teil):
@@ -1047,6 +1050,9 @@ def reihe_teile(reihe_asin, sprache):
             continue
         if (p.get("release_date") or "9999") > heute:
             continue  # noch nicht erschienen, kommt bei einer späteren Prüfung
+        if hoerspiel is not None and ist_hoerspiel(p) != int(hoerspiel):
+            andere_art.add(teil)  # z. B. von einer Hörspiel-Seite gefolgt: keine Lesungen wünschen
+            continue
         rang = (p.get("format_type") == "unabridged", p.get("runtime_length_min") or 0)
         if teil not in beste or rang > beste[teil][0]:
             beste[teil] = (rang, p)
@@ -1060,13 +1066,13 @@ def reihe_teile(reihe_asin, sprache):
             "coverUrl": (p.get("product_images") or {}).get("500"),
             "hoerspiel": ist_hoerspiel(p),
         })
-    return teile
+    return teile, sorted(andere_art - set(beste), key=float)
 
 
 def reihe_abgleichen(r):
     """Legt fehlende Teile als Wünsche an; Teile in ABS werden übersprungen."""
     try:
-        teile = reihe_teile(r["reiheAsin"], r["sprache"])
+        teile, fehlend = reihe_teile(r["reiheAsin"], r["sprache"], r["hoerspiel"])
     except Exception as f:
         with DB_SPERRE, db() as v:
             v.execute("UPDATE reihe SET geprueft=?, hinweis=? WHERE id=?",
@@ -1096,10 +1102,15 @@ def reihe_abgleichen(r):
                        r["reihe"], t["teil"], t["laufzeitMin"], t["sprache"], t["coverUrl"],
                        zeit, zeit, r["id"], t["hoerspiel"]))
             neu += 1
+    hinweis = None if teile or fehlend else "Keine erschienenen Teile in dieser Sprache gefunden"
+    if fehlend:
+        art = "Hörspiel" if r["hoerspiel"] else "Lesung"
+        hinweis = f"Teil {', '.join(fehlend)} gibt es noch nicht als {art}" + ("" if teile else f", noch kein Teil als {art}")
     with DB_SPERRE, db() as v:
-        v.execute("UPDATE reihe SET geprueft=?, hinweis=? WHERE id=?",
-                  (jetzt().isoformat(), None if teile else "Keine erschienenen Teile in dieser Sprache gefunden",
-                   r["id"]))
+        # Teile, die nicht mehr passen (z. B. nach Wechsel der Art), aus der Übersicht nehmen; Wünsche bleiben
+        platz = ",".join("?" * len(teile)) or "''"
+        v.execute(f"DELETE FROM reihe_teil WHERE reihe=? AND asin NOT IN ({platz})", (r["id"], *(t["asin"] for t in teile)))
+        v.execute("UPDATE reihe SET geprueft=?, hinweis=? WHERE id=?", (jetzt().isoformat(), hinweis, r["id"]))
     if neu:
         log(f"{r['id']}: {neu} Teile neu gewünscht")
         WECKER.set()
@@ -1115,6 +1126,8 @@ def reihe_json(v, r):
     d = {"id": r["id"], "reihe": r["reihe"], "autor": r["autor"], "sprache": r["sprache"],
          "erstellt": iso(datetime.fromisoformat(r["erstellt"])),
          "teileGesamt": zahlen[0] or 0, "teileDa": zahlen[1] or 0, "teileGewuenscht": zahlen[2] or 0}
+    if r["hoerspiel"] is not None:
+        d["hoerspiel"] = bool(r["hoerspiel"])
     if r["geprueft"]:
         d["geprueft"] = iso(datetime.fromisoformat(r["geprueft"]))
     if r["hinweis"]:
@@ -2761,16 +2774,18 @@ class Schnittstelle(BaseHTTPRequestHandler):
             return self.fehler(502, "audible_nicht_erreichbar", "Audible ist gerade nicht erreichbar")
         if not reihe_asin:
             return self.fehler(422, "reihe_unbekannt", "Audible kennt zu diesem Hörbuch keine Reihe")
+        # Art merken: Von einem Hörspiel aus gefolgt → nur Hörspiele wünschen, von einer Lesung aus nur Lesungen
+        hoerspiel = audible_hoerspiel(asin, str(d.get("titel") or ""))
         with DB_SPERRE, db() as v:
             z = v.execute("SELECT * FROM reihe WHERE benutzer=? AND reiheAsin=? AND zurueckgezogen=0",
                           (name, reihe_asin)).fetchone()
             if z:
                 return self.antworte(200, reihe_json(v, z))
             rid = "r_" + secrets.token_hex(4)
-            v.execute("INSERT INTO reihe (id, benutzer, reiheAsin, reihe, autor, sprache, erstellt) "
-                      "VALUES (?,?,?,?,?,?,?)",
+            v.execute("INSERT INTO reihe (id, benutzer, reiheAsin, reihe, autor, sprache, erstellt, hoerspiel) "
+                      "VALUES (?,?,?,?,?,?,?,?)",
                       (rid, name, reihe_asin, audible_name or reihe_name,
-                       str(d.get("autor") or "").strip()[:300] or None, sprache, jetzt().isoformat()))
+                       str(d.get("autor") or "").strip()[:300] or None, sprache, jetzt().isoformat(), hoerspiel))
             r_ = v.execute("SELECT * FROM reihe WHERE id=?", (rid,)).fetchone()
         log(f"{rid}: {name} folgt einer Reihe")
         reihe_abgleichen(r_)

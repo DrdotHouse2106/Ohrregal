@@ -108,7 +108,8 @@ Nutzlast:
 ## Reihen folgen (ab 2.0.0)
 
 ### `POST /reihe`
-Body: `{"reihe": "<Name>", "autor": "<Autor>", "asin": "<ASIN eines Teils>", "sprache": "de"}`. Pflicht sind `reihe` und `asin`.
+Body: `{"reihe": "<Name>", "autor": "<Autor>", "asin": "<ASIN eines Teils>", "titel": "<Titel dieses Teils>", "sprache": "de"}`. Pflicht sind `reihe` und `asin`.
+- **Art (ab 2.11.5):** Der Server merkt sich, ob der Teil, von dem aus gefolgt wird, ein Hörspiel oder eine Lesung ist (Audible), und wünscht nur Teile dieser Art. Gibt es einen Teil nur in der anderen Art, wird er nicht gewünscht; das Reihen-Objekt nennt ihn in `hinweis` („Teil 3 gibt es noch nicht als Hörspiel“). Ältere Reihen ohne gemerkte Art nehmen wie bisher die längste ungekürzte Fassung.
 - Der Server sucht über den Audible-Katalog die Reihe zu dieser ASIN. Hat der Teil mehrere Reihen, nimmt er die mit passendem Namen.
 - Er legt sofort alle **schon erschienenen** Teile mit Nummer und in der gewünschten Sprache als Wünsche an. Pro Nummer nimmt er eine Fassung, „ungekürzt“ vor „gekürzt“. Sammelboxen wie „1-3“ lässt er aus.
 - Teile, die schon in ABS liegen, werden übersprungen. Ist ein Teil schon gewünscht, auch von jemand anderem, kommt der Benutzer als Interessent dazu. Doppelt geladen wird nichts.

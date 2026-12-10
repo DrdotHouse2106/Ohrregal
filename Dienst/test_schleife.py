@@ -99,6 +99,27 @@ class Schleife(unittest.TestCase):
         self.assertIsNone(h.abs_vorhanden("B0HOERSP", "Todesurteil", "Mara Quell", hoerspiel=1))
         self.assertEqual(h.abs_titel("li1"), "Todesurteil (ungekürzt)")
 
+    def test_reihe_nur_gleiche_art(self):
+        """Von einem Hörspiel aus gefolgt: nur Hörspiele, fehlende Teile nennen statt Lesung (Fall 10.12.2026)."""
+        def produkt(asin, titel, minuten, hs):
+            return {"asin": asin, "title": titel, "format_type": "unabridged", "runtime_length_min": minuten,
+                    "language": "german", "release_date": "2020-01-01", "content_type": "Performance" if hs else "Product",
+                    "authors": [{"name": "Mara Quell"}]}
+        produkte = [produkt("L1", "Teil eins", 900, 0), produkt("H1", "Teil eins – Hörspiel", 600, 1),
+                    produkt("L2", "Teil zwei", 900, 0), produkt("H2", "Teil zwei – Hörspiel", 600, 1), produkt("L3", "Teil drei", 900, 0)]
+        rel = [{"asin": p["asin"], "relationship_type": "series", "relationship_to_product": "child", "sequence": p["asin"][1]}
+               for p in produkte]
+        def audible(pfad, **_):
+            return {"products": produkte} if pfad == "products" else {"product": {"relationships": rel}}
+        with mock.patch.object(h, "audible", side_effect=audible):
+            hs, fehlt = h.reihe_teile("R", "de", 1)
+            lesung, _ = h.reihe_teile("R", "de", 0)
+            alt, _ = h.reihe_teile("R", "de")
+        self.assertEqual([t["asin"] for t in hs], ["H1", "H2"])
+        self.assertEqual(fehlt, ["3"])
+        self.assertEqual([t["asin"] for t in lesung], ["L1", "L2", "L3"])
+        self.assertEqual([t["asin"] for t in alt], ["L1", "L2", "L3"])   # ohne Art wie bisher: längste Fassung
+
 
 if __name__ == "__main__":
     unittest.main()

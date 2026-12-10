@@ -213,9 +213,11 @@ public struct GefolgteReihe: Decodable, Hashable, Identifiable, Sendable {
     public let teileDa: Int?
     public let teileGewuenscht: Int?
     public let hinweis: String?
+    /// Nur Hörspiele (true) bzw. nur Lesungen (false); nil bei älteren Reihen
+    public let hoerspiel: Bool?
 
     public var stand: String {
-        var teile: [String] = []
+        var teile: [String] = hoerspiel.map { [$0 ? "Hörspiele" : "Lesungen"] } ?? []
         if let da = teileDa { teile.append(teileGesamt.map { "\(da) von \($0) da" } ?? "\(da) da") }
         if let g = teileGewuenscht, g > 0 { teile.append("\(g) gewünscht, lädt nachts") }
         return teile.joined(separator: " · ")

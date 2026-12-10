@@ -10,6 +10,10 @@ So zählen die Versionen:
 
 ## 10.12.2026
 
+### Server-Dienst 2.11.5
+
+- **Reihe folgen merkt sich die Art:** Von einem Hörspiel aus gefolgt werden nur Hörspiele gewünscht, von einer Lesung aus nur Lesungen. Teile, die es nur in der anderen Art gibt, werden genannt („Teil 3 gibt es noch nicht als Hörspiel“) statt ersatzweise geladen. Die App zeigt bei gefolgten Reihen „Hörspiele“ bzw. „Lesungen“.
+
 ### Server-Dienst 2.11.4
 
 - **Hörspiel und Lesung getrennt:** Ein Hörspiel lässt sich wünschen, auch wenn die Lesung gleichen Titels schon in Audiobookshelf liegt, und umgekehrt. Über die ASIN zählt weiterhin jede Fassung.

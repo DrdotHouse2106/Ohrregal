@@ -474,6 +474,7 @@ public final class AudiobookshelfClient {
         guard let reihe = treffer.series?.first?.series else { throw ServerFehler("Dieses Hörbuch gehört zu keiner Reihe.") }
         var json: [String: Any] = ["reihe": reihe, "autor": treffer.author ?? "", "sprache": "de"]
         json["asin"] = treffer.asin
+        json["titel"] = treffer.title   // Der Dienst merkt sich die Art (Hörspiel oder Lesung) dieses Teils
         let (daten, code) = try await sende("/wunsch-api/reihe", methode: "POST", json: json)
         guard (200..<300).contains(code) else { throw Self.fehler(daten, code) }
     }
