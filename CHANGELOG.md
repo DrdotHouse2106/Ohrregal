@@ -8,6 +8,13 @@ So zählen die Versionen:
 - **TV-App:** `0.1.<Laufnummer des Ablaufs „TV-App“>`, zu sehen am Fernseher unter Einstellungen. Jede Fassung liegt als Release `tv-0.1.<Nummer>` vor.
 - **Server-Dienst:** eigene Nummer (`VERSION` in `Dienst/hoerbuch_wunsch.py`), abrufbar unter `/wunsch-api/status`.
 
+## 11.12.2026
+
+### iPhone-App
+
+- **Wiedergabe hängt nach Unterbrechung:** Meldet iOS nach einer kurzen Unterbrechung (Ansage über AirPods oder CarPlay) kein Ende, setzt Ohrregal nach einigen Sekunden selbst fort, sobald niemand anderes mehr Ton ausgibt. Nicht, wenn man selbst pausiert hat. Im Hörprotokoll steht dann `unterbrechung_ende` mit „selbst“.
+- **Gelöschte Podcast-Folgen:** Gemerkte Stellen von Folgen, die es in Audiobookshelf nicht mehr gibt, werden verworfen statt bei jedem Start erneut gemeldet.
+
 ## 10.12.2026
 
 ### Server-Dienst 2.11.5

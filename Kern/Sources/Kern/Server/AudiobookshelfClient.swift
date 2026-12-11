@@ -334,6 +334,7 @@ public final class AudiobookshelfClient {
     public func fortschrittMelden(_ id: String, folge: String? = nil, zeit: Double, dauer: Double) async throws {
         let (daten, code) = try await sende("/api/me/progress/\(id)" + (folge.map { "/\($0)" } ?? ""), methode: "PATCH",
                                             json: ["currentTime": zeit, "duration": dauer, "progress": dauer > 0 ? min(zeit / dauer, 1) : 0])
+        if code == 404 { throw EintragFehlt() }
         guard (200..<300).contains(code) else { throw Self.fehler(daten, code) }
     }
 
@@ -345,6 +346,9 @@ public final class AudiobookshelfClient {
         for s in ich.mediaProgress ?? [] { werte[s.episodeId ?? s.libraryItemId] = s }
         return werte
     }
+
+    /// Hörbuch oder Folge gibt es in Audiobookshelf nicht mehr (z. B. gelöscht oder nach neuem Einlesen mit neuer ID).
+    public struct EintragFehlt: Error {}
 
     /// Hörstand eines Eintrags; nil, wenn Audiobookshelf noch keinen kennt.
     public func hoerstand(_ id: String, folge: String? = nil) async throws -> Hoerstand? {

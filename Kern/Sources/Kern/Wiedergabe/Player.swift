@@ -135,10 +135,32 @@ public final class Player {
     private func unterbrochen(beginn: Bool, weiter: Bool) {
         if beginn {
             liefVorUnterbrechung = spielt || player.rate > 0
-        } else if liefVorUnterbrechung && weiter {
+            if liefVorUnterbrechung { endeAbwarten() }
+        } else {
+            let lief = liefVorUnterbrechung
             liefVorUnterbrechung = false
-            fortsetzen()
+            if lief && weiter { fortsetzen() }
         }
+    }
+
+    /// Manchmal meldet iOS das Ende einer Unterbrechung nie (beobachtet mit AirPods und CarPlay, kurze Ansagen).
+    /// Dann selbst fortsetzen, sobald niemand anderes mehr Ton ausgibt, höchstens 2 Minuten lang alle 5 Sekunden.
+    /// Ein Anruf hält die Tonausgabe belegt, dann scheitert das Aktivieren und es wird weiter gewartet.
+    private func endeAbwarten() {
+        #if os(iOS)
+        Task { @MainActor [weak self] in
+            for _ in 0..<24 {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self, self.liefVorUnterbrechung, !self.spielt else { return }
+                let ton = AVAudioSession.sharedInstance()
+                guard !ton.secondaryAudioShouldBeSilencedHint, (try? ton.setActive(true)) != nil else { continue }
+                self.liefVorUnterbrechung = false
+                Protokoll.geteilt.merke("unterbrechung_ende", art: self.protokollArt, position: self.zeit, wert: "selbst", id: self.hoerbuchId)
+                self.fortsetzen()
+                return
+            }
+        }
+        #endif
     }
 
     // MARK: Starten
@@ -367,6 +389,7 @@ public final class Player {
     // MARK: Steuerung
 
     public func umschalten() {
+        liefVorUnterbrechung = false   // Der Nutzer entscheidet selbst
         if spielt { pauseGrund = "app"; player.pause(); return }
         fortsetzen()
     }
@@ -415,7 +438,7 @@ public final class Player {
         player.play()
     }
 
-    public func pause() { pauseGrund = "app"; player.pause() }
+    public func pause() { pauseGrund = "app"; liefVorUnterbrechung = false; player.pause() }
 
     /// Beendet die Wiedergabe ganz (beim Abmelden): Stelle melden, Sitzung schließen, Player leeren.
     public func stoppen() {

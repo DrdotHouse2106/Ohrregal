@@ -375,6 +375,8 @@ public final class Offline {
                     hoerbuecher[i].positionUm = server.geaendert
                     hoerbuecher[i].positionOffen = false
                 }
+            } catch is AudiobookshelfClient.EintragFehlt {
+                // Gibt es nicht mehr (z. B. gelöschte Folge): Stelle verwerfen, sonst wird sie ewig nachgetragen.
             } catch {
                 // Server nicht erreichbar: Die Stelle bleibt offen.
                 continue
