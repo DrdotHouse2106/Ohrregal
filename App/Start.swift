@@ -7,6 +7,7 @@ struct StartView: View {
     @Environment(\.client) private var client
     @Environment(Sitzung.self) private var sitzung
     @Environment(Player.self) private var player
+    @Environment(\.scenePhase) private var phase
     @State private var mixe: [Mix] = []
     @State private var hoerbuecher: [Hoerbuch] = []
     @State private var neueFolgen: [Folge] = []
@@ -108,6 +109,11 @@ struct StartView: View {
         .sheet(isPresented: $fernseherOffen) { FernseherEinrichten() }
         .refreshable { await laden(neu: true) }
         .task { await laden() }
+        // Zurück in der App: neue Podcast-Folgen gleich zeigen, nicht erst nach Neustart oder Ziehen.
+        .onChange(of: phase) { _, neu in
+            guard neu == .active, let abs = sitzung.hoerbuchClient else { return }
+            Task { if let f = try? await abs.neueFolgen(anzahl: 10) { neueFolgen = f } }
+        }
         .overlay {
             if let fehler, reihen.isEmpty {
                 ContentUnavailableView("Server nicht erreichbar", systemImage: "wifi.exclamationmark", description: Text(fehler))

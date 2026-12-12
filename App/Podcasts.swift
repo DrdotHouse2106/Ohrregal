@@ -55,8 +55,8 @@ struct NeueFolgenReihe: View {
             .padding(.horizontal)
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 14) {
-                    // Folgen der Lieblings-Podcasts zuerst.
-                    ForEach(PodcastFavoriten.geteilt.sortiert(folgen) { $0.libraryItemId }) { f in
+                    // Neueste zuerst, egal aus welchem Podcast (Lieblings-Podcasts vorn hieß: alte Folgen vor neuen).
+                    ForEach(folgen.sorted { ($0.datum ?? .distantPast) > ($1.datum ?? .distantPast) }) { f in
                         Button {
                             guard let id = f.libraryItemId else { return }
                             Task { await player.spiele(folge: f, podcast: id, podcastTitel: f.podcastTitel ?? "") }

@@ -8,6 +8,12 @@ So zählen die Versionen:
 - **TV-App:** `0.1.<Laufnummer des Ablaufs „TV-App“>`, zu sehen am Fernseher unter Einstellungen. Jede Fassung liegt als Release `tv-0.1.<Nummer>` vor.
 - **Server-Dienst:** eigene Nummer (`VERSION` in `Dienst/hoerbuch_wunsch.py`), abrufbar unter `/wunsch-api/status`.
 
+## 12.12.2026
+
+### iPhone-App
+
+- **Neue Folgen:** Die Reihe zeigt die neuesten Folgen zuerst, egal aus welchem Podcast. Bisher standen Folgen der Lieblings-Podcasts vorn, auch wenn sie Tage älter waren. Kommt man in die App zurück, wird die Reihe gleich neu geladen.
+
 ## 11.12.2026
 
 ### iPhone-App
