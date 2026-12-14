@@ -12,7 +12,7 @@ So zählen die Versionen:
 
 ### iPhone-App
 
-- **CarPlay-Tempo bei Hörbüchern und Podcasts:** CarPlays eigener Tempo-Knopf zeigt jetzt das gewählte Tempo (statt „0×“) und schaltet durch 0,75× bis 2×.
+- **CarPlay-Tempo bei Hörbüchern und Podcasts:** Der Tempo-Knopf zeigt beim Abspielen das gewählte Tempo (statt „0×“) und schaltet durch 0,75× bis 2×.
 - **Neue Folgen:** Die Reihe zeigt die neuesten Folgen zuerst, egal aus welchem Podcast. Bisher standen Folgen der Lieblings-Podcasts vorn, auch wenn sie Tage älter waren. Kommt man in die App zurück, wird die Reihe gleich neu geladen.
 
 ## 11.12.2026
