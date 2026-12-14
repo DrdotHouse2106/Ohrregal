@@ -41,7 +41,7 @@ public final class Player {
         didSet {
             UserDefaults.standard.set(tempo, forKey: "tempo")
             guard istHoerbuch else { return }
-            Protokoll.geteilt.merke("tempo", art: "hoerbuch", position: zeit, wert: String(tempo), id: hoerbuchId, name: anzeige?.titel)
+            Protokoll.geteilt.merke("tempo", art: protokollArt, position: zeit, wert: String(tempo), id: hoerbuchId, name: anzeige?.titel)
             player.defaultRate = tempo
             if spielt { player.rate = tempo }
             zeitInfo()
@@ -913,6 +913,13 @@ public final class Player {
             Task { @MainActor in guard let self else { return }; self.spielt ? self.fernPause("umschalten") : self.fortsetzen() }; return .success }
         _ = c.nextTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.weiter() }; return .success }
         _ = c.previousTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.zurueck() }; return .success }
+        // Tempo: CarPlay schaltet mit seinem Tempo-Knopf durch diese Stufen und meldet die gewählte.
+        c.changePlaybackRateCommand.supportedPlaybackRates = [0.75, 1, 1.25, 1.5, 2]
+        _ = c.changePlaybackRateCommand.addTarget { [weak self] ereignis in
+            guard let rate = (ereignis as? MPChangePlaybackRateCommandEvent)?.playbackRate else { return .commandFailed }
+            Task { @MainActor in self?.tempo = rate }
+            return .success
+        }
         c.skipForwardCommand.preferredIntervals = [30]
         c.skipBackwardCommand.preferredIntervals = [15]
         _ = c.skipForwardCommand.addTarget { [weak self] _ in Task { @MainActor in self?.weiter() }; return .success }
@@ -932,6 +939,7 @@ public final class Player {
         c.previousTrackCommand.isEnabled = !istHoerbuch
         c.skipForwardCommand.isEnabled = istHoerbuch
         c.skipBackwardCommand.isEnabled = istHoerbuch
+        c.changePlaybackRateCommand.isEnabled = istHoerbuch   // Tempo-Knopf in CarPlay (Hörbuch und Podcast)
     }
 
     private func nowPlaying() {
@@ -945,7 +953,7 @@ public final class Player {
             MPMediaItemPropertyAlbumTitle: aktuell?.album ?? "",
             MPMediaItemPropertyPlaybackDuration: a.dauer,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: zeit,
-            MPNowPlayingInfoPropertyPlaybackRate: spielt ? Double(player.rate) : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: spielt ? anzeigeTempo : 0.0,
             // Zeigt der Tempo-Knopf in CarPlay an („1,5×“); ohne ihn stand dort „0×“.
             MPNowPlayingInfoPropertyDefaultPlaybackRate: Double(istHoerbuch ? tempo : 1),
             MPNowPlayingInfoPropertyIsLiveStream: istRadio,
@@ -962,10 +970,13 @@ public final class Player {
         #endif
     }
 
+    /// Tempo für Sperrbildschirm und CarPlay: das gewählte (player.rate ist beim Puffern kurz 0, dann stand dort „0×“).
+    private var anzeigeTempo: Double { Double(istHoerbuch ? tempo : 1) }
+
     private func zeitInfo() {
         guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return }
         info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = zeit
-        info[MPNowPlayingInfoPropertyPlaybackRate] = spielt ? Double(player.rate) : 0.0
+        info[MPNowPlayingInfoPropertyPlaybackRate] = spielt ? anzeigeTempo : 0.0
         info[MPNowPlayingInfoPropertyDefaultPlaybackRate] = Double(istHoerbuch ? tempo : 1)
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }

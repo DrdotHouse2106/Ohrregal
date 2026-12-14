@@ -84,15 +84,10 @@ final class CarPlayDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
         if let n = player.schlafFrage { schlafFrageZeigen(n) }
         if let n = player.naechsterTeil { naechstenTeilZeigen(n) }
         if let fehler = player.fehler { fehlerZeigen(fehler) } else { gezeigterFehler = nil }
+        // Hörbuch und Podcast: der Tempo-Knopf von CarPlay selbst (schickt das Tempo an den Player, zeigt das gewählte an).
+        CPNowPlayingTemplate.shared.isPlaybackRateButtonEnabled = player.istHoerbuch
         if player.istHoerbuch {
-            let tempo = CPNowPlayingPlaybackRateButton { _ in
-                Task { @MainActor in
-                    let stufen: [Float] = [1, 1.25, 1.5, 2, 0.75]
-                    let i = stufen.firstIndex(of: player.tempo) ?? 0
-                    player.tempo = stufen[(i + 1) % stufen.count]
-                }
-            }
-            CPNowPlayingTemplate.shared.updateNowPlayingButtons([tempo])
+            CPNowPlayingTemplate.shared.updateNowPlayingButtons([])
             return
         }
         guard let titel = player.aktuell, let client = geteilteSitzung.client else {
