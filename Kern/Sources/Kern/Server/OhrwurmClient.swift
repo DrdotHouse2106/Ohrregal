@@ -81,6 +81,32 @@ public enum Ohrwurm {
         public var id: String { anschluss + kennung }
     }
 
+    /// Abgleich der Apple-Music-Mediathek mit der Sammlung.
+    public struct AppleAbgleich: Decodable, Sendable {
+        public let gesamt: Int
+        public let offen: Int
+        public let da: Int
+        public let fehlt: Int
+        public let gewuenscht: Int
+        public let unklar: Int
+        public let laeuft: Bool
+        public let fehlendeLieder: [AppleLied]?
+        public let unklareLieder: [AppleLied]?
+        public let wiedergabelisten: [AppleListe]?
+    }
+
+    public struct AppleLied: Decodable, Hashable, Sendable {
+        public let titel: String
+        public let kuenstler: String
+        public let album: String?
+    }
+
+    public struct AppleListe: Decodable, Hashable, Sendable {
+        public let name: String
+        public let gesamt: Int
+        public let da: Int
+    }
+
     public struct Gefolgt: Decodable, Hashable, Identifiable, Sendable {
         public let appleId: String
         public let name: String
@@ -141,6 +167,14 @@ extension MusikwunschClient {
     public func ohrwurmNehmen(_ id: Int, _ k: Ohrwurm.Kandidat) async throws {
         let _: Ok = try await ohrwurm("wuensche/\(id)/treffer", methode: "POST", json: ["anschluss": k.anschluss, "kennung": k.kennung])
     }
+
+    /// Lieder der Apple-Music-Mediathek schicken (Stapel bis 200, wegen der Größengrenze); Ohrwurm gleicht im Hintergrund ab.
+    @discardableResult
+    public func ohrwurmAppleLieder(_ lieder: [[String: Any]]) async throws -> Ohrwurm.AppleAbgleich {
+        try await ohrwurm("apple-mediathek", methode: "POST", json: ["lieder": lieder])
+    }
+
+    public func ohrwurmAppleStand() async throws -> Ohrwurm.AppleAbgleich { try await ohrwurm("apple-mediathek") }
 
     public func ohrwurmGefolgt() async throws -> [Ohrwurm.Gefolgt] { try await ohrwurm("folgen") }
 

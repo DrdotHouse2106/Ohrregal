@@ -19,6 +19,7 @@ struct StartView: View {
     @State private var fernseherOffen = false
     @State private var ueberMichOffen = false
     @State private var statistikOffen = false
+    @State private var appleOffen = false
     @State private var abmeldenOffen = false
 
     /// „Ohrregal 1.0.0 (123)“
@@ -75,6 +76,9 @@ struct StartView: View {
                 Button("Zugänge", systemImage: "key") { zugaengeOffen = true }
                 Button("Fernseher einrichten", systemImage: "tv") { fernseherOffen = true }
                 Button("Hörstatistik", systemImage: "chart.bar") { statistikOffen = true }
+                if sitzung.ohrwurmDa {
+                    Button("Apple-Music-Mediathek abgleichen", systemImage: "music.note.list") { appleOffen = true }
+                }
                 if sitzung.dienstDa {
                     Button("Mitteilungen", systemImage: "bell") {
                         Task { mitteilungen = await Benachrichtigungen.einschaltenUndPruefen() }
@@ -100,6 +104,7 @@ struct StartView: View {
         }
         .navigationDestination(isPresented: $ueberMichOffen) { UeberMichView() }
         .navigationDestination(isPresented: $statistikOffen) { StatistikView() }
+        .navigationDestination(isPresented: $appleOffen) { AppleMediathekView() }
         .alert("Mitteilungen", isPresented: Binding(get: { mitteilungen != nil }, set: { if !$0 { mitteilungen = nil } })) {
             Button("OK") {}
         } message: {

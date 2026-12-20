@@ -1,0 +1,131 @@
+import Kern
+import MusicKit
+import SwiftUI
+
+/// Apple-Music-Mediathek einmalig lesen (auf dem iPhone, MusicKit) und von Ohrwurm mit der Sammlung abgleichen lassen.
+/// Es wird nichts gewünscht oder geladen; das Ergebnis zeigt, was da ist, was fehlt und was sich nicht zuordnen ließ.
+struct AppleMediathekView: View {
+    @Environment(Sitzung.self) private var sitzung
+    @State private var stand: Ohrwurm.AppleAbgleich?
+    @State private var meldung: String?
+    @State private var liest = false
+
+    var body: some View {
+        List {
+            Section {
+                Text("Ohrregal liest deine Apple-Music-Mediathek und die Wiedergabelisten auf diesem iPhone und lässt sie von Ohrwurm mit deiner Sammlung abgleichen. Gewünscht oder geladen wird dabei noch nichts.")
+                    .font(.callout)
+                Button { Task { await lesen() } } label: {
+                    Label(stand == nil ? "Mediathek lesen und abgleichen" : "Erneut lesen (nur Neues)", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(liest)
+                if let meldung { Text(meldung).font(.caption).foregroundStyle(Farben.textGedaempft) }
+            }
+            if let s = stand, s.gesamt > 0 {
+                Section("Ergebnis") {
+                    zeile("Lieder", s.gesamt)
+                    zeile("Schon in deiner Sammlung", s.da)
+                    zeile("Fehlen", s.fehlt)
+                    zeile("Schon gewünscht", s.gewuenscht)
+                    zeile("Nicht zuzuordnen", s.unklar)
+                    if s.laeuft || s.offen > 0 {
+                        HStack { ProgressView(); Text("Abgleich läuft, \(s.offen) noch offen").font(.caption) }
+                    }
+                }
+                if let listen = s.wiedergabelisten, !listen.isEmpty {
+                    Section("Wiedergabelisten") {
+                        ForEach(listen, id: \.name) { l in zeile(l.name, l.da, von: l.gesamt) }
+                    }
+                }
+                liste("Fehlen", s.fehlendeLieder)
+                liste("Nicht zuzuordnen (nicht mehr bei Apple oder eigene Dateien)", s.unklareLieder)
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(Farben.hintergrund)
+        .navigationTitle("Apple-Music-Mediathek")
+        .task {
+            // Stand holen und aktualisieren, solange Ohrwurm noch abgleicht.
+            while !Task.isCancelled {
+                if let neu = try? await sitzung.musikwunsch?.ohrwurmAppleStand() { stand = neu }
+                guard stand?.laeuft == true || (stand?.offen ?? 0) > 0 || liest else { return }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
+    private func zeile(_ text: String, _ zahl: Int, von: Int? = nil) -> some View {
+        HStack { Text(text); Spacer(); Text(von.map { "\(zahl) von \($0) da" } ?? "\(zahl)").foregroundStyle(Farben.textGedaempft) }
+    }
+
+    @ViewBuilder private func liste(_ titel: String, _ lieder: [Ohrwurm.AppleLied]?) -> some View {
+        if let lieder, !lieder.isEmpty {
+            Section("\(titel) (\(lieder.count))") {
+                ForEach(lieder.prefix(300), id: \.self) { l in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(l.titel).lineLimit(1)
+                        Text([l.kuenstler, l.album].compactMap { $0 }.joined(separator: " · ")).font(.caption)
+                            .foregroundStyle(Farben.textGedaempft).lineLimit(1)
+                    }
+                }
+                if lieder.count > 300 { Text("… und \(lieder.count - 300) weitere").font(.caption).foregroundStyle(Farben.textGedaempft) }
+            }
+        }
+    }
+
+    private func lesen() async {
+        guard let dienst = sitzung.musikwunsch else { return }
+        liest = true
+        defer { liest = false }
+        guard await MusicAuthorization.request() == .authorized else {
+            meldung = "Ohne Zugriff auf Apple Music geht es nicht. Erlauben unter Einstellungen → Ohrregal → Apple Music und Medien."
+            return
+        }
+        do {
+            // Schlüssel wie bei Ohrwurm: Titel|Künstler|Album; Wiedergabelisten werden den Liedern zugeordnet.
+            var lieder: [String: [String: Any]] = [:]
+            func merke(_ titel: String, _ kuenstler: String, _ album: String?, _ dauer: TimeInterval?, _ isrc: String?, liste: String? = nil) {
+                let k = [titel, kuenstler, album ?? ""].joined(separator: "|").lowercased()
+                var l = lieder[k] ?? ["titel": titel, "kuenstler": kuenstler, "album": album as Any, "dauer": dauer as Any, "isrc": isrc as Any, "listen": [String]()]
+                if let liste, var listen = l["listen"] as? [String], !listen.contains(liste) { listen.append(liste); l["listen"] = listen }
+                lieder[k] = l
+            }
+            meldung = "Lese Lieder …"
+            var seite = try await MusicLibraryRequest<Song>().response().items
+            while true {
+                for s in seite { merke(s.title, s.artistName, s.albumTitle, s.duration, s.isrc) }
+                meldung = "Lese Lieder … \(lieder.count)"
+                guard seite.hasNextBatch, let weiter = try await seite.nextBatch() else { break }
+                seite = weiter
+            }
+            meldung = "Lese Wiedergabelisten …"
+            var listen = try await MusicLibraryRequest<Playlist>().response().items
+            while true {
+                for p in listen {
+                    guard var spuren = try await p.with([.tracks]).tracks else { continue }
+                    while true {
+                        for t in spuren { merke(t.title, t.artistName, t.albumTitle, t.duration, t.isrc, liste: p.name) }
+                        guard spuren.hasNextBatch, let weiter = try await spuren.nextBatch() else { break }
+                        spuren = weiter
+                    }
+                }
+                guard listen.hasNextBatch, let weiter = try await listen.nextBatch() else { break }
+                listen = weiter
+            }
+            // In Stapeln an Ohrwurm (Größengrenze des Dienstes)
+            let alle = Array(lieder.values)
+            for start in stride(from: 0, to: alle.count, by: 200) {
+                meldung = "Übertrage \(min(start + 200, alle.count)) von \(alle.count) …"
+                stand = try await dienst.ohrwurmAppleLieder(Array(alle[start..<min(start + 200, alle.count)]))
+            }
+            meldung = "\(alle.count) Lieder übertragen. Ohrwurm gleicht jetzt ab; das kann bei vielen Liedern eine Weile dauern."
+            while let s = try? await dienst.ohrwurmAppleStand(), s.laeuft || s.offen > 0 {
+                stand = s
+                try? await Task.sleep(for: .seconds(5))
+            }
+            stand = (try? await dienst.ohrwurmAppleStand()) ?? stand
+        } catch {
+            meldung = "Abgebrochen: \(error.deutsch)"
+        }
+    }
+}
