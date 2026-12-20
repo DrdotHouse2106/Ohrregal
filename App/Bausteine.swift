@@ -335,15 +335,26 @@ struct TitelListe: View {
     var body: some View {
         LazyVStack(spacing: 0) {
             ForEach(Array(titel.enumerated()), id: \.offset) { i, t in
-                Button { player.spiele(titel, ab: i) } label: { TitelZeile(titel: t, mitCover: mitCover) }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        TitelMenue(titel: t)
-                        if let entfernen {
-                            Button("Aus Playlist entfernen", systemImage: "minus.circle", role: .destructive) { entfernen(i) }
-                        }
+                // Menü per langem Drücken und sichtbar über „…“ (Als Nächstes, Zur Warteschlange, …)
+                HStack(spacing: 0) {
+                    Button { player.spiele(titel, ab: i) } label: { TitelZeile(titel: t, mitCover: mitCover) }
+                        .buttonStyle(.plain)
+                    Menu { menue(t, i) } label: {
+                        Image(systemName: "ellipsis").foregroundStyle(Farben.textGedaempft).frame(width: 40, height: 44)
                     }
+                    .accessibilityLabel("Mehr zu \(t.title)")
+                }
+                .contextMenu { menue(t, i) }
             }
+        }
+    }
+}
+
+extension TitelListe {
+    @ViewBuilder fileprivate func menue(_ t: Titel, _ i: Int) -> some View {
+        TitelMenue(titel: t)
+        if let entfernen {
+            Button("Aus Playlist entfernen", systemImage: "minus.circle", role: .destructive) { entfernen(i) }
         }
     }
 }

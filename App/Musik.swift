@@ -141,6 +141,15 @@ struct AbspielKnoepfe: View {
             HStack(spacing: 14) {
                 MediathekKnopf(titel: titel)
                 LadenKnopf(titel: titel)
+                // Ganzes Album bzw. ganze Playlist einreihen
+                Menu {
+                    Button("Als Nächstes spielen", systemImage: "text.line.first.and.arrowtriangle.forward") { player.alsNaechstes(titel) }
+                    Button("Zur Warteschlange", systemImage: "text.line.last.and.arrowtriangle.forward") { player.anhaengen(titel) }
+                } label: {
+                    Image(systemName: "ellipsis").padding(.horizontal, 6)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Einreihen")
             }
             .controlSize(.regular)
         }

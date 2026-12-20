@@ -170,6 +170,7 @@ public final class Player {
     @ObservationIgnored private var lauf = 0
 
     public func spiele(_ titel: [Titel], ab start: Int = 0, quelle: String? = nil, zeit: Double = 0) {
+        autoplayAb = nil
         guard let client, !titel.isEmpty else { return }
         statistikBuchen()
         lauf += 1
@@ -512,15 +513,22 @@ public final class Player {
     // MARK: Warteschlange (Musik)
 
     /// Spielt den Titel direkt nach dem aktuellen.
+    /// Ab hier stehen von Autoplay angehängte Titel; Eingereihtes kommt davor (wie bei Apple Music).
+    @ObservationIgnored private var autoplayAb: Int?
+
     public func alsNaechstes(_ titel: [Titel]) {
-        guard !istHoerbuch, !warteschlange.isEmpty else { spiele(titel); return }
-        warteschlange.insert(contentsOf: titel, at: index + 1)
-        neuAufbauen()
+        einreihen(titel, an: index + 1)
     }
 
     public func anhaengen(_ titel: [Titel]) {
-        guard !istHoerbuch, !warteschlange.isEmpty else { spiele(titel); return }
-        warteschlange.append(contentsOf: titel)
+        einreihen(titel, an: max(autoplayAb ?? warteschlange.count, index + 1))
+    }
+
+    private func einreihen(_ titel: [Titel], an stelle: Int) {
+        guard !istHoerbuch, !istRadio, !warteschlange.isEmpty else { spiele(titel); return }
+        let stelle = min(stelle, warteschlange.count)
+        warteschlange.insert(contentsOf: titel, at: stelle)
+        if let ab = autoplayAb, stelle <= ab { autoplayAb = ab + titel.count }
         neuAufbauen()
     }
 
@@ -531,6 +539,7 @@ public final class Player {
     }
 
     public func verschiebe(von: IndexSet, nach: Int) {
+        autoplayAb = nil
         guard !istHoerbuch else { return }
         // Der laufende Titel wird markiert, damit er nach dem Verschieben wiedergefunden wird.
         var markiert = warteschlange.enumerated().map { ($0.element, $0.offset == index) }
@@ -544,6 +553,7 @@ public final class Player {
 
     /// Entfernt Titel; der laufende bleibt.
     public func entferne(_ stellen: IndexSet) {
+        autoplayAb = nil
         guard !istHoerbuch else { return }
         var markiert = warteschlange.enumerated().map { ($0.element, $0.offset == index) }
         for i in stellen.sorted(by: >) where !markiert[i].1 { markiert.remove(at: i) }
@@ -663,6 +673,7 @@ public final class Player {
             // Inzwischen etwas anderes gestartet? Dann nichts anhängen.
             guard !neu.isEmpty, !istHoerbuch, !istRadio, warteschlange.last?.id == endeVorher else { return }
             let anfang = warteschlange.count
+            if autoplayAb == nil { autoplayAb = anfang }
             let dazu = Array(neu.shuffled().prefix(20))
             warteschlange += dazu
             spuren += dazu.map { (Offline.geteilt.datei(fuerTitel: $0.id) ?? client.streamURL($0.id), 0) }

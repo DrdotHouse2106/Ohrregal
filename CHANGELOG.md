@@ -12,6 +12,7 @@ So zählen die Versionen:
 
 ### iPhone-App
 
+- **Einreihen sichtbar:** Jeder Titel hat rechts „…“ (Als Nächstes, Zur Warteschlange, Mediathek, Gefällt mir), Alben und Playlists ein „…“ neben „Laden“, um alles einzureihen. „Zur Warteschlange“ kommt vor die von Autoplay angehängten Titel.
 - **Neu: Siri** – „Hey Siri, spiel … in Ohrregal“, auch im Auto mit CarPlay. Gesucht wird in Musik (Titel, Album, Künstler-Radio), Hörbüchern und Podcasts (neueste Folge); ohne Namen startet ein Mix. Beim ersten Start fragt iOS einmal nach der Erlaubnis. Ein Suchfeld erlaubt Apple in CarPlay für Audio-Apps nicht, Siri ist der vorgesehene Weg.
 
 ## 12.12.2026
