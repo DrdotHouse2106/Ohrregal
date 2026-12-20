@@ -17,14 +17,27 @@ final class Mediathek {
 
     func laden(_ client: NavidromeClient) async {
         guard let id = try? await playlist(client, anlegen: false) else { geladen = true; return }
-        titel = (try? await client.playlist(id))?.entry ?? titel
+        guard let eintraege = (try? await client.playlist(id))?.entry else { geladen = true; return }
+        // Doppelte (z. B. aus älteren Fassungen oder zwei Geräten gleichzeitig) auf dem Server entfernen, den ersten behalten.
+        var gesehen = Set<String>()
+        let doppelt = eintraege.enumerated().filter { !gesehen.insert($0.element.id).inserted }.map(\.offset)
+        if !doppelt.isEmpty, (try? await client.ausPlaylist(id, stellen: doppelt)) != nil {
+            var schon = Set<String>()
+            titel = eintraege.filter { schon.insert($0.id).inserted }
+        } else {
+            titel = eintraege
+        }
         geladen = true
     }
 
     func hinzufuegen(_ neu: [Titel], _ client: NavidromeClient) async {
-        let fehlend = neu.filter { !enthaelt($0) }
-        guard !fehlend.isEmpty, let id = try? await playlist(client, anlegen: true) else { return }
-        titel += fehlend
+        // Erst den Stand des Servers kennen, sonst gilt die Mediathek als leer und alles kommt doppelt.
+        if !geladen { await laden(client) }
+        var schon = Set(titel.map(\.id))
+        let fehlend = neu.filter { schon.insert($0.id).inserted }   // auch Doppelte in `neu` selbst
+        guard !fehlend.isEmpty else { return }
+        titel += fehlend   // sofort merken: ein zweites Tippen während des Wartens findet sie schon
+        guard let id = try? await playlist(client, anlegen: true) else { await laden(client); return }
         fehlend.forEach { Protokoll.geteilt.merke("mediathek_hinzu", titel: $0) }
         if (try? await client.zurPlaylist(id, titel: fehlend.map(\.id))) == nil { await laden(client) }
     }
