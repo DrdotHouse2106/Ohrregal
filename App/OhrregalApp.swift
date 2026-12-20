@@ -95,6 +95,9 @@ final class Sitzung {
         case hoerbuch(String)
         case wuensche
         case musikwuensche
+        /// Aus Player oder Titel-Menü: Künstler- bzw. Albumseite im Reiter Musik
+        case kuenstler(Kuenstler)
+        case album(String)
     }
 
     init() {
@@ -272,6 +275,13 @@ struct Hauptansicht: View {
     private func springen() {
         guard let ziel = sitzung.sprung else { return }
         sitzung.sprung = nil
+        switch ziel {
+        case .kuenstler(let k):
+            playerOffen = false; tab = 1; musikPfad = NavigationPath([k]); return
+        case .album(let id):
+            playerOffen = false; tab = 1; musikPfad = NavigationPath([Ziel.albumNachId(id)]); return
+        default: break
+        }
         if ziel == .musikwuensche {
             guard sitzung.lidarrDa || sitzung.ohrwurmDa else { return }
             tab = 1

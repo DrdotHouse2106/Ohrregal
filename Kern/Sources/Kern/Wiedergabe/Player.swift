@@ -176,6 +176,7 @@ public final class Player {
         lauf += 1
         naechsterTeil = nil
         folgenListe = []
+        naechsteFolge = nil   // sonst stand bei Musik noch „Als Nächstes: <Podcast-Folge>“
         self.quelle = quelle
         beendeHoerbuch()
         istHoerbuch = false

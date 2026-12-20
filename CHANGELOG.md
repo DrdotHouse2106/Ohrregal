@@ -12,6 +12,8 @@ So zählen die Versionen:
 
 ### iPhone-App
 
+- **Zum Künstler und Album:** Im Titel-Menü (auch „…“ im Player) gibt es „Zu <Künstler>“ für jeden beteiligten Künstler (bei „Angerfist & Anime“ beide) und „Zum Album“. Der Player schließt sich, die Seite öffnet sich im Reiter Musik; dort geht es weiter zu Mediathek und „Was fehlt noch?“.
+- Bei Musik stand im Player noch „Als Nächstes: <Podcast-Folge>“ vom vorher gehörten Podcast; behoben.
 - **Einreihen sichtbar:** Jeder Titel hat rechts „…“ (Als Nächstes, Zur Warteschlange, Mediathek, Gefällt mir), Alben und Playlists ein „…“ neben „Laden“, um alles einzureihen. „Zur Warteschlange“ kommt vor die von Autoplay angehängten Titel.
 - **Neu: Siri** – „Hey Siri, spiel … in Ohrregal“, auch im Auto mit CarPlay. Gesucht wird in Musik (Titel, Album, Künstler-Radio), Hörbüchern und Podcasts (neueste Folge); ohne Namen startet ein Mix. Beim ersten Start fragt iOS einmal nach der Erlaubnis. Ein Suchfeld erlaubt Apple in CarPlay für Audio-Apps nicht, Siri ist der vorgesehene Weg.
 

@@ -27,6 +27,15 @@ public struct Titel: Codable, Hashable, Identifiable, Sendable {
     public let starred: String?
     /// Dateiendung, z. B. „mp3“ oder „flac“ (für Downloads).
     public let suffix: String?
+    /// Alle beteiligten Künstler (OpenSubsonic), z. B. „Angerfist“ und „Anime“ bei „Angerfist & Anime“.
+    public var artists: [Kuenstler]? = nil
+
+    /// Künstler zum Hinspringen: alle beteiligten, sonst der eine aus `artistId`.
+    public var kuenstlerListe: [Kuenstler] {
+        if let a = artists, !a.isEmpty { return a }
+        guard let id = artistId else { return [] }
+        return [Kuenstler(id: id, name: artist ?? "Künstler")]
+    }
 }
 
 /// Künstler (Subsonic `ArtistID3`).

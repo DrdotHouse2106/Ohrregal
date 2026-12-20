@@ -29,6 +29,13 @@ struct TitelMenue: View {
             Favoriten.geteilt.umschalten(titel, client)
         }
         Button("Zur Playlist hinzufügen …", systemImage: "text.badge.plus") { sitzung.playlistFuer = [titel] }
+        // Weiter zu Künstler und Album (dort: weitere Titel, Mediathek, „Was fehlt noch?“ zum Wünschen)
+        ForEach(titel.kuenstlerListe) { k in
+            Button("Zu \(k.name)", systemImage: "music.mic") { sitzung.sprung = .kuenstler(k) }
+        }
+        if let album = titel.albumId {
+            Button("Zum Album", systemImage: "square.stack") { sitzung.sprung = .album(album) }
+        }
         Button("Radio ab diesem Song", systemImage: "dot.radiowaves.left.and.right") {
             Protokoll.geteilt.merke("radio", titel: titel)
             Task { player.spiele(await Mixe.radio(ab: titel, client), quelle: "Radio") }
