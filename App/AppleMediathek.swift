@@ -1,14 +1,23 @@
 import Kern
 import MusicKit
 import SwiftUI
+import UIKit
 
 /// Apple-Music-Mediathek einmalig lesen (auf dem iPhone, MusicKit) und von Ohrwurm mit der Sammlung abgleichen lassen.
 /// Es wird nichts gewünscht oder geladen; das Ergebnis zeigt, was da ist, was fehlt und was sich nicht zuordnen ließ.
 struct AppleMediathekView: View {
     @Environment(Sitzung.self) private var sitzung
+    @Environment(\.scenePhase) private var phase
     @State private var stand: Ohrwurm.AppleAbgleich?
     @State private var meldung: String?
     @State private var liest = false
+    @MainActor private static var hintergrund = UIBackgroundTaskIdentifier.invalid
+
+    @MainActor private static func hintergrundEnde() {
+        guard hintergrund != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(hintergrund)
+        hintergrund = .invalid
+    }
 
     var body: some View {
         List {
@@ -44,8 +53,9 @@ struct AppleMediathekView: View {
         .scrollContentBackground(.hidden)
         .background(Farben.hintergrund)
         .navigationTitle("Apple-Music-Mediathek")
-        .task {
-            // Stand holen und aktualisieren, solange Ohrwurm noch abgleicht.
+        .task(id: phase) {
+            // Stand holen und aktualisieren, solange Ohrwurm noch abgleicht (auch nach der Rückkehr in die App).
+            guard phase == .active else { return }
             while !Task.isCancelled {
                 if let neu = try? await sitzung.musikwunsch?.ohrwurmAppleStand() { stand = neu }
                 guard stand?.laeuft == true || (stand?.offen ?? 0) > 0 || liest else { return }
@@ -77,6 +87,9 @@ struct AppleMediathekView: View {
         guard let dienst = sitzung.musikwunsch else { return }
         liest = true
         defer { liest = false }
+        // Verlässt man die App, gibt iOS noch etwas Zeit; sonst bricht das Übertragen mit „Keine Internetverbindung“ ab.
+        Self.hintergrund = UIApplication.shared.beginBackgroundTask(withName: "Apple-Mediathek") { Self.hintergrundEnde() }
+        defer { Self.hintergrundEnde() }
         guard await MusicAuthorization.request() == .authorized else {
             meldung = "Ohne Zugriff auf Apple Music geht es nicht. Erlauben unter Einstellungen → Ohrregal → Apple Music und Medien."
             return
@@ -118,14 +131,15 @@ struct AppleMediathekView: View {
                 meldung = "Übertrage \(min(start + 200, alle.count)) von \(alle.count) …"
                 stand = try await dienst.ohrwurmAppleLieder(Array(alle[start..<min(start + 200, alle.count)]))
             }
-            meldung = "\(alle.count) Lieder übertragen. Ohrwurm gleicht jetzt ab; das kann bei vielen Liedern eine Weile dauern."
+            Self.hintergrundEnde()   // Übertragen fertig, abgleichen tut Ohrwurm allein
+            meldung = "\(alle.count) Lieder übertragen. Ohrwurm gleicht jetzt auf dem Server ab (etwa 2–3 Sekunden je Lied). Du kannst die App schließen, das Ergebnis steht beim nächsten Öffnen hier."
             while let s = try? await dienst.ohrwurmAppleStand(), s.laeuft || s.offen > 0 {
                 stand = s
                 try? await Task.sleep(for: .seconds(5))
             }
             stand = (try? await dienst.ohrwurmAppleStand()) ?? stand
         } catch {
-            meldung = "Abgebrochen: \(error.deutsch)"
+            meldung = "Abgebrochen: \(error.deutsch) Bitte Ohrregal geöffnet lassen, bis „übertragen“ erscheint, und erneut lesen (nur Neues)."
         }
     }
 }

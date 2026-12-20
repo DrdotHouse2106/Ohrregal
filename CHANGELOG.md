@@ -12,6 +12,7 @@ So zählen die Versionen:
 
 ### iPhone-App
 
+- **Apple-Mediathek abgleichen:** Bei großen Mediatheken brach das Übertragen mit 504 ab, weil Ohrwurm während des Abgleichs keine Anfragen annahm (in Ohrwurm behoben). Die App überträgt jetzt auch kurz weiter, wenn man sie verlässt, sagt nach dem Übertragen, dass man sie schließen kann, und lädt den Stand beim Zurückkehren neu.
 - **Neu: Apple-Music-Mediathek abgleichen** (Profil-Menü auf der Startseite, nur mit Ohrwurm): liest die Mediathek und Wiedergabelisten auf dem iPhone und zeigt, was in der eigenen Sammlung schon da ist, was fehlt und was sich nicht zuordnen lässt. Es wird noch nichts gewünscht. Wunsch-Dienst 2.11.6 leitet den Abgleich an Ohrwurm weiter.
 - **Mediathek ohne Doppelte:** Ein Titel kam doppelt in die Mediathek, wenn man vor dem Laden der Mediathek oder zweimal schnell hintereinander tippte. Behoben; schon vorhandene Doppelte werden beim nächsten Laden entfernt.
 - **Zum Künstler und Album:** Im Titel-Menü (auch „…“ im Player) gibt es „Zu <Künstler>“ für jeden beteiligten Künstler (bei „Angerfist & Anime“ beide) und „Zum Album“. Der Player schließt sich, die Seite öffnet sich im Reiter Musik; dort geht es weiter zu Mediathek und „Was fehlt noch?“.
