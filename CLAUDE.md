@@ -13,4 +13,4 @@ Claude ist für die Entwicklung von Ohrregal zuständig (iPhone-App, CarPlay, TV
 - Deutsch in Oberfläche, Code-Kommentaren und Doku. Möglichst wenig Code, Systembausteine von Apple statt Nachbauten.
 - Keine Schlüssel, Adressen oder persönlichen Daten ins Repo.
 - Ohrwurm (Musiksammlung) erreicht die App nur über den Wunsch-Dienst (`Dienst/hoerbuch_wunsch.py`, Weiterleitung `/ohrwurm/…` mit Liste erlaubter Aufrufe). Neue Ohrwurm-Aufrufe dort freischalten und die Version erhöhen.
-- Den Dienst auf dem Server spielt eine eigene Sitzung im Heimnetz ein; von hier aus einen fertigen Prompt dafür liefern.
+- Den Wunsch-Dienst spielt die Sitzung, die Ohrregal und Ohrwurm entwickelt, selbst auf dem Server ein (seit 20.12.2026); Ablauf nicht hier (öffentliches Repo).
