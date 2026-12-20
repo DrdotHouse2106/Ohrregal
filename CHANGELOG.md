@@ -8,6 +8,12 @@ So zählen die Versionen:
 - **TV-App:** `0.1.<Laufnummer des Ablaufs „TV-App“>`, zu sehen am Fernseher unter Einstellungen. Jede Fassung liegt als Release `tv-0.1.<Nummer>` vor.
 - **Server-Dienst:** eigene Nummer (`VERSION` in `Dienst/hoerbuch_wunsch.py`), abrufbar unter `/wunsch-api/status`.
 
+## 20.12.2026
+
+### iPhone-App
+
+- **Neu: Siri** – „Hey Siri, spiel … in Ohrregal“, auch im Auto mit CarPlay. Gesucht wird in Musik (Titel, Album, Künstler-Radio), Hörbüchern und Podcasts (neueste Folge); ohne Namen startet ein Mix. Beim ersten Start fragt iOS einmal nach der Erlaubnis. Ein Suchfeld erlaubt Apple in CarPlay für Audio-Apps nicht, Siri ist der vorgesehene Weg.
+
 ## 12.12.2026
 
 ### iPhone-App

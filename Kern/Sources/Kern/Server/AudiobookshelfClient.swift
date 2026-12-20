@@ -292,9 +292,10 @@ public final class AudiobookshelfClient {
         struct Ergebnis: Decodable {
             struct Treffer: Decodable { let libraryItem: Hoerbuch }
             let book: [Treffer]?
+            let podcast: [Treffer]?   // Podcast-Bibliotheken liefern ihre Treffer hier
         }
         let ergebnis: Ergebnis = try await hole("/api/libraries/\(bibliothek)/search?q=\(Self.kodiert(text))")
-        return ergebnis.book?.map(\.libraryItem) ?? []
+        return ((ergebnis.book ?? []) + (ergebnis.podcast ?? [])).map(\.libraryItem)
     }
 
     /// Dateien, Kapitel und Länge eines Hörbuchs zum Herunterladen.

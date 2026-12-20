@@ -30,6 +30,9 @@ targets:
         BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).vorladen]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
+        NSSiriUsageDescription: Mit Siri kannst du sagen „Spiel … in Ohrregal“, auch im Auto mit CarPlay.
+        # Siri-Anfragen „Spiel …“ beantwortet die App selbst (AppDelegate, SiriAbspielen).
+        INIntentsSupported: [INPlayMediaIntent]
         NSMicrophoneUsageDescription: Ohrregal hört kurz zu, um den gerade laufenden Titel zu erkennen.
         NSLocalNetworkUsageDescription: Ohrregal sucht im Heimnetz nach Fernsehern mit Ohrregal, um dort weiterzuspielen.
         NSBonjourServices: [_ohrregal._tcp]

@@ -1,3 +1,4 @@
+import Intents
 import Kern
 import SwiftUI
 import UserNotifications
@@ -70,6 +71,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         Task { @MainActor in _ = Offline.geteilt }
         Hintergrund.registrieren()
         Hintergrund.planen()
+        // Siri („spiel … in Ohrregal“, auch in CarPlay) braucht einmal die Erlaubnis.
+        if INPreferences.siriAuthorizationStatus() == .notDetermined { INPreferences.requestSiriAuthorization { _ in } }
         Task { @MainActor in
             // Token kann sich ändern; bei erteilter Erlaubnis bei jedem Start neu holen.
             if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .authorized {
@@ -77,6 +80,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             }
         }
         return true
+    }
+
+    /// Siri-Anfragen beantwortet die App selbst (ohne eigene Erweiterung).
+    func application(_ application: UIApplication, handlerFor intent: INIntent) -> Any? {
+        intent is INPlayMediaIntent ? SiriAbspielen() : nil
     }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
