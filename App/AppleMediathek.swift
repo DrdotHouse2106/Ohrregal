@@ -99,7 +99,7 @@ struct AppleMediathekView: View {
                 seite = weiter
             }
             meldung = "Lese Wiedergabelisten …"
-            var listen = try await MusicLibraryRequest<Playlist>().response().items
+            var listen = try await MusicLibraryRequest<MusicKit.Playlist>().response().items
             while true {
                 for p in listen {
                     guard var spuren = try await p.with([.tracks]).tracks else { continue }
