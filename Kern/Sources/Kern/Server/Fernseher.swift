@@ -30,8 +30,9 @@ public final class Fernseher {
 
     /// 10/8, 172.16/12, 192.168/16, 169.254/16 – sonst nein.
     public nonisolated static func istHeimnetz(_ ip: String) -> Bool {
+        // Zurückgeschrieben muss derselbe Text herauskommen: „010.1.2.3“ läse die Verbindung sonst oktal als öffentliche Adresse.
         let z = ip.split(separator: ".").compactMap { UInt8($0) }
-        guard z.count == 4, ip.split(separator: ".").count == 4 else { return false }
+        guard z.count == 4, z.map(String.init).joined(separator: ".") == ip else { return false }
         return z[0] == 10 || (z[0] == 172 && (16...31).contains(z[1])) || (z[0] == 192 && z[1] == 168) || (z[0] == 169 && z[1] == 254)
     }
 
@@ -116,7 +117,12 @@ public final class Fernseher {
 
         init?(_ j: [String: Any]?) {
             guard let j, let art = j["art"] as? String else { return nil }
-            func zahl(_ wert: Any?) -> Double? { (wert as? NSNumber)?.doubleValue }
+            // Der Stand kommt ungeprüft aus dem Netz: Zahlen begrenzen, Kennungen (werden Teil einer Serveradresse) und Sender prüfen.
+            func zahl(_ wert: Any?) -> Double? { (wert as? NSNumber).map { min(max($0.doubleValue, 0), 1e9) } }
+            for k in ["id", "folge"] where art != "radio" {
+                if let t = j[k] as? String, t.range(of: "^[A-Za-z0-9_-]{1,64}$", options: .regularExpression) == nil { return nil }
+            }
+            if let u = j["url"] as? String, !["http", "https"].contains(URL(string: u)?.scheme?.lowercased() ?? "") { return nil }
             self.art = art
             id = j["id"] as? String
             folge = j["folge"] as? String

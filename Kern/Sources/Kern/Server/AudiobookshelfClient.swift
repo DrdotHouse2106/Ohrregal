@@ -47,7 +47,7 @@ public final class AudiobookshelfClient {
         return try await anmelden()
     }
 
-    func adresse(_ pfad: String) -> URL { URL(string: server.absoluteString + pfad)! }
+    func adresse(_ pfad: String) -> URL { URL(string: server.absoluteString + pfad) ?? server }
 
     /// Sekunden ohne Antwort, nach denen eine Anfrage aufgibt (iOS wartet sonst eine Minute).
     static let warten: TimeInterval = 30

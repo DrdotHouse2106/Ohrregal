@@ -50,8 +50,8 @@ object Empfaenger {
             .firstOrNull { it.isSiteLocalAddress }?.hostAddress
     }.getOrNull()
 
-    /** Geheimer Code (10 Zeichen, Kryptozufall) für den QR-Code; wechselt bei jedem Start, geht nie übers Netz. */
-    val code = java.security.SecureRandom().let { z -> (1..10).map { "abcdefghjkmnpqrstuvwxyz23456789"[z.nextInt(31)] }.joinToString("") }
+    /** Geheimer Code (52 Zeichen, gut 256 Bit Kryptozufall, nicht zu erraten) für den QR-Code; wechselt bei jedem Start, geht nie übers Netz. */
+    val code = java.security.SecureRandom().let { z -> (1..52).map { "abcdefghjkmnpqrstuvwxyz23456789"[z.nextInt(31)] }.joinToString("") }
 
     /** Fehlversuche beim Einrichten; nach 5 ist 10 Minuten Pause. */
     private var fehlversuche = 0
@@ -113,6 +113,7 @@ object Empfaenger {
             if (kopf.isEmpty()) break
             if (kopf.lowercase().startsWith("content-length:")) laenge = kopf.substringAfter(":").trim().toIntOrNull() ?: 0
         }
+        if (laenge !in 0..2_000_000) return   // sonst könnte jemand im Netz den Speicher füllen
         val puffer = CharArray(laenge)
         var gelesen = 0
         while (gelesen < laenge) { val n = ein.read(puffer, gelesen, laenge - gelesen); if (n < 0) break; gelesen += n }

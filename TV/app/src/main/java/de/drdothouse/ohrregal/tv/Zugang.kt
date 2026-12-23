@@ -59,19 +59,25 @@ object Profile {
         val text = p.getString("profile_tresor", null)?.let { Tresor.oeffnen(it) } ?: p.getString("profile", null)?.also { alt ->
             speichern(c, Zugang.ausJson(alt))
             // „profile“ selbst entfernt speichern(), sobald verschlüsselt werden kann (sonst bleibt es die Ablage).
-            p.edit().remove("server").remove("benutzer").remove("passwort")
-                .remove("absServer").remove("absBenutzer").remove("absPasswort").apply()
         }
         if (text == null) {
             // Bisher gab es nur einen Zugang: als erste Person übernehmen.
             val alt = Zugang.laden(c)
-            return (if (alt.vollstaendig) listOf(alt) else emptyList()).also { speichern(c, it) }
+            return (if (alt.vollstaendig) listOf(alt) else emptyList()).also { speichern(c, it); altesEntfernen(p) }
         }
+        altesEntfernen(p)
         val a = org.json.JSONArray(text)
         return (0 until a.length()).map { a.getJSONObject(it) }.map {
             Zugang(it.optString("server"), it.optString("benutzer"), it.optString("passwort"),
                 it.optString("absServer"), it.optString("absBenutzer"), it.optString("absPasswort")).bereinigt()
         }
+    }
+
+    /** Zugänge aus der ganz alten Ablage (nur eine Person, unverschlüsselt); auch dort, wo sie nach dem Umstieg liegen geblieben sind. */
+    private fun altesEntfernen(p: android.content.SharedPreferences) {
+        if (!p.contains("passwort")) return
+        p.edit().remove("server").remove("benutzer").remove("passwort")
+            .remove("absServer").remove("absBenutzer").remove("absPasswort").apply()
     }
 
     private fun speichern(c: Context, liste: List<Zugang>) {

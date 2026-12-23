@@ -91,7 +91,7 @@ class OhrwurmAufrufe(unittest.TestCase):
         for methode, rest in (("GET", "status"), ("GET", "suche"), ("GET", "wuensche"), ("GET", "kuenstler/12"),
                               ("GET", "wuensche/5/treffer"), ("POST", "wuensche"), ("POST", "folgen"),
                               ("POST", "neuheiten/gesehen"), ("POST", "wuensche/5/treffer"),
-                              ("DELETE", "wuensche/5"), ("DELETE", "folgen/7")):
+                              ("DELETE", "wuensche/5"), ("DELETE", "folgen/7"), ("DELETE", "apple-mediathek")):
             self.assertTrue(self.erlaubt(methode, rest), f"{methode} {rest}")
 
     def test_verboten(self):
@@ -101,6 +101,16 @@ class OhrwurmAufrufe(unittest.TestCase):
                               ("GET", "kuenstler/12/../../einsortieren"), ("GET", "kuenstler/abc"),
                               ("GET", "../status"), ("POST", "wuensche/5/treffer/../../einsortieren")):
             self.assertFalse(self.erlaubt(methode, rest), f"{methode} {rest!r}")
+
+    def test_konto_kommt_aus_der_anmeldung(self):
+        """Ein mitgeschicktes X-Ohrwurm-Konto zählt nicht, sonst ließe sich eine fremde Mediathek lesen."""
+        h.E = types.SimpleNamespace(ohrwurm="http://ohrwurm", ohrwurm_zugang="z")
+        a = mock.MagicMock(OHRWURM_ERLAUBT=h.Schnittstelle.OHRWURM_ERLAUBT, _benutzer="nd:Jörg", path="/ohrwurm/apple-mediathek?kurz=1",
+                           headers={"X-Ohrwurm-Konto": "nd:fremd"})
+        with mock.patch.object(h, "hole", return_value=b"{}") as hole:
+            h.Schnittstelle.ohrwurm_weiter(a, "GET", ["ohrwurm", "apple-mediathek"])
+        self.assertEqual(hole.call_args.args[0], "http://ohrwurm/api/apple-mediathek?kurz=1")
+        self.assertEqual(hole.call_args.args[2]["X-Ohrwurm-Konto"], "nd%3AJ%C3%B6rg")
 
 
 class Texte(unittest.TestCase):

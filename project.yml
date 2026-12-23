@@ -30,7 +30,7 @@ targets:
         BGTaskSchedulerPermittedIdentifiers: [$(PRODUCT_BUNDLE_IDENTIFIER).vorladen]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         ITSAppUsesNonExemptEncryption: false
-        NSAppleMusicUsageDescription: Ohrregal liest einmalig deine Apple-Music-Mediathek, um sie mit deiner eigenen Sammlung abzugleichen.
+        NSAppleMusicUsageDescription: Ohrregal liest einmalig deine Apple-Music-Mediathek, um sie auf deinem eigenen Server mit deiner Sammlung abzugleichen.
         NSSiriUsageDescription: Mit Siri kannst du sagen „Spiel … in Ohrregal“, auch im Auto mit CarPlay.
         # Siri-Anfragen „Spiel …“ beantwortet die App selbst (AppDelegate, SiriAbspielen).
         INIntentsSupported: [INPlayMediaIntent]

@@ -8,6 +8,22 @@ So zählen die Versionen:
 - **TV-App:** `0.1.<Laufnummer des Ablaufs „TV-App“>`, zu sehen am Fernseher unter Einstellungen. Jede Fassung liegt als Release `tv-0.1.<Nummer>` vor.
 - **Server-Dienst:** eigene Nummer (`VERSION` in `Dienst/hoerbuch_wunsch.py`), abrufbar unter `/wunsch-api/status`.
 
+## 23.12.2026
+
+### iPhone-App
+
+- **Apple-Mediathek nur für dich:** Jedes Konto hat jetzt seine eigene übertragene Mediathek. Vorher sahen alle Konten des Wunsch-Dienstes dieselbe. Neu ist ein Knopf, der sie vom Server löscht. Braucht Wunsch-Dienst 2.11.7 und das aktuelle Ohrwurm.
+- Während des Abgleichs lädt die App nur noch die Zahlen, die Lieder einmal am Ende.
+- **Sicherheit beim Fernseher:** Adressen mit führender Null (`010.…`) gelten nicht mehr als Heimnetz. Was ein Fernseher beim Zurückholen meldet, wird geprüft, bevor die App damit den eigenen Server anspricht.
+
+### TV-App
+
+- **Sicherheit:** Der Code im QR-Code ist nicht mehr zu erraten (gut 256 Bit statt rund 50), zu große Anfragen aus dem Netz werden abgewiesen, und unverschlüsselte Zugänge aus ganz alten Fassungen werden gelöscht.
+
+### Server-Dienst 2.11.7
+
+- Reicht an Ohrwurm weiter, welches Konto angemeldet ist, damit Mediatheken getrennt bleiben.
+
 ## 20.12.2026
 
 ### iPhone-App

@@ -165,13 +165,23 @@ final class FolgenRichtungTests: XCTestCase {
 
 final class FernseherSicherheitTests: XCTestCase {
     func testNurHeimnetz() {
-        XCTAssertTrue(Fernseher.istHeimnetz("192.168.72.41"))
+        XCTAssertTrue(Fernseher.istHeimnetz("192.168.1.41"))
         XCTAssertTrue(Fernseher.istHeimnetz("10.0.0.5"))
         XCTAssertTrue(Fernseher.istHeimnetz("172.20.1.1"))
         XCTAssertFalse(Fernseher.istHeimnetz("172.32.1.1"))
         XCTAssertFalse(Fernseher.istHeimnetz("8.8.8.8"))
         XCTAssertFalse(Fernseher.istHeimnetz("boese.example.com"))
         XCTAssertFalse(Fernseher.istHeimnetz("192.168.1"))
+        for t in ["010.209.1.2", "10.0.0.01", "+10.0.0.1", "0x0a.0.0.1", "10..0.0.1", "10.0.0.1."] { XCTAssertFalse(Fernseher.istHeimnetz(t), t) }
+    }
+
+    func testStandVomFernseherWirdGeprueft() {
+        XCTAssertNotNil(Fernseher.Stand(["art": "hoerbuch", "id": "0b1c-4e_f", "folge": "f1"]))
+        XCTAssertNil(Fernseher.Stand(["art": "hoerbuch", "id": "../../api/users"]))
+        XCTAssertNil(Fernseher.Stand(["art": "hoerbuch", "id": "b1", "folge": "x?y=1"]))
+        XCTAssertNotNil(Fernseher.Stand(["art": "radio", "id": "https://radio.example/a", "url": "https://radio.example/a"]))
+        XCTAssertNil(Fernseher.Stand(["art": "radio", "url": "file:///etc/hosts"]))
+        XCTAssertEqual(Fernseher.Stand(["art": "musik", "index": 1e300])?.index, 1_000_000_000)
     }
 
     @MainActor func testManuellLehntAussenAb() {

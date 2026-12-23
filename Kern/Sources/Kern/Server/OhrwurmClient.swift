@@ -174,7 +174,12 @@ extension MusikwunschClient {
         try await ohrwurm("apple-mediathek", methode: "POST", json: ["lieder": lieder])
     }
 
-    public func ohrwurmAppleStand() async throws -> Ohrwurm.AppleAbgleich { try await ohrwurm("apple-mediathek") }
+    /// `kurz`: nur die Zahlen, ohne Lieder und Wiedergabelisten.
+    public func ohrwurmAppleStand(kurz: Bool = false) async throws -> Ohrwurm.AppleAbgleich {
+        try await ohrwurm("apple-mediathek" + (kurz ? "?kurz=1" : ""))
+    }
+
+    public func ohrwurmAppleLoeschen() async throws { let _: Ok = try await ohrwurm("apple-mediathek", methode: "DELETE") }
 
     public func ohrwurmGefolgt() async throws -> [Ohrwurm.Gefolgt] { try await ohrwurm("folgen") }
 
