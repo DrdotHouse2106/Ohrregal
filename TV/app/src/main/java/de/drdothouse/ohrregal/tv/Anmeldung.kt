@@ -35,16 +35,13 @@ fun AnmeldungSeite(alt: Zugang, fertig: (Zugang) -> Unit) {
     Row(Modifier.fillMaxSize().padding(horizontal = 64.dp, vertical = 40.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Ohrregal einrichten", style = MaterialTheme.typography.headlineLarge, color = Color.White)
-            Text("Am einfachsten vom iPhone aus:", color = Color.White, style = MaterialTheme.typography.headlineSmall)
-            Text("1. iPhone im selben WLAN wie der Fernseher", color = Color.White, style = MaterialTheme.typography.titleLarge)
-            Text("2. Ohrregal auf dem iPhone: Start → Profilsymbol → „Fernseher einrichten“", color = Color.White, style = MaterialTheme.typography.titleLarge)
-            Text("3. Hier „Übernehmen“ drücken", color = Color.White, style = MaterialTheme.typography.titleLarge)
-            Text("Adresse für die Eingabe von Hand: ${Empfaenger.adresse}", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+            Text("1. iPhone im selben WLAN wie der Fernseher, Ohrregal dort angemeldet", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            Text("2. QR-Code mit der iPhone-Kamera scannen und auf den Hinweis tippen", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            Text("3. Auf dem iPhone „Senden“ antippen", color = Color.White, style = MaterialTheme.typography.titleLarge)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (!tippen) {
-                Text("Noch einfacher: mit der iPhone-Kamera scannen", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                QrCode(Empfaenger.qrInhalt, 200.dp)
+                QrCode(Empfaenger.qrInhalt, 260.dp)
                 Text("Ohne iPhone:", color = Color.White, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
                 Button(onClick = { tippen = true }) { Text("Mit der Fernbedienung eintragen") }
             } else {
@@ -101,24 +98,6 @@ private fun Feld(name: String, wert: String, geheim: Boolean = false, aenderung:
                 .border(if (fokus) 3.dp else 1.dp, if (fokus) Farben.blau else Color(0xFF5A6478), RoundedCornerShape(8.dp)).padding(14.dp))
     }
 }
-
-/** Abfrage auf dem Fernseher, wenn das iPhone die Zugänge schickt; „Übernehmen“ hat den Fokus. */
-@Composable
-fun EinrichtenFrage(a: Empfaenger.Anfrage) {
-    val fokus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(a) { runCatching { fokus.requestFocus() } }
-    Column(Modifier.fillMaxSize().padding(horizontal = 160.dp, vertical = 80.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Ohrregal einrichten?", style = MaterialTheme.typography.displaySmall, color = Color.White)
-        Text("„${a.geraet}“ möchte Ohrregal auf diesem Fernseher einrichten:", color = Color.White, style = MaterialTheme.typography.titleMedium)
-        Text("Navidrome: ${a.zugang.server} (${a.zugang.benutzer})", color = Farben.gedaempft)
-        if (a.zugang.mitHoerbuechern) Text("Audiobookshelf: ${a.zugang.absServer} (${a.zugang.absBenutzer})", color = Farben.gedaempft)
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 16.dp)) {
-            Button(onClick = { a.antwort.complete(true) }, modifier = Modifier.focusRequester(fokus)) { Text("Übernehmen") }
-            Button(onClick = { a.antwort.complete(false) }) { Text("Ablehnen") }
-        }
-    }
-}
-
 
 /** QR-Code (ZXing), weiß mit Rand, damit die Kamera ihn auch auf dunklem Bildschirm sicher erkennt. */
 @Composable

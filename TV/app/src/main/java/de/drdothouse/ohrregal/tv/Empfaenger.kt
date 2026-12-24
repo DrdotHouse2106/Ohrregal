@@ -32,14 +32,6 @@ object Empfaenger {
     /** Aktionen von `/steuern`. `/status` nennt sie, damit das iPhone ältere Fernseher erkennt. */
     private val AKTIONEN = listOf("umschalten", "weiter", "zurueck", "abspielen", "pause", "springen", "stopp")
 
-    /** IPv4-Adresse im Heimnetz (mit Port, falls nicht der feste), zum Eintippen auf dem iPhone. */
-    val adresse: String
-        get() {
-            val ip = adresseIp() ?: "?"
-            val port = server?.localPort ?: PORT
-            return if (port == PORT) ip else "$ip:$port"
-        }
-
     fun eigeneIp(): String? = adresseIp()
     fun eigeneAdresse(): String = "${adresseIp()}:${server?.localPort ?: PORT}"
     val name = "Ohrregal – " + (Build.MODEL ?: "Fernseher")
@@ -57,17 +49,11 @@ object Empfaenger {
     private var fehlversuche = 0
     private var gesperrtBis = 0L
 
-    /** Inhalt des QR-Codes: Die iPhone-Kamera öffnet damit Ohrregal, das richtet genau diesen Fernseher ein (ohne „Übernehmen“). */
+    /** Inhalt des QR-Codes: Die iPhone-Kamera öffnet damit Ohrregal, das richtet genau diesen Fernseher ein. */
     val qrInhalt: String
         get() = "ohrregal://fernseher?ip=${adresseIp() ?: ""}&port=${server?.localPort ?: PORT}&code=$code"
     /** Neue Zugänge vom iPhone (die Anmeldeseite übernimmt sie). */
     var neuerZugang by mutableStateOf<Zugang?>(null)
-    /** Anfrage vom iPhone, die auf dem Fernseher mit OK bestätigt werden muss. */
-    var anfrage by mutableStateOf<Anfrage?>(null)
-
-    class Anfrage(val geraet: String, val zugang: Zugang) {
-        val antwort = kotlinx.coroutines.CompletableDeferred<Boolean>()
-    }
     /** Wird gesetzt, wenn das iPhone eine Wiedergabe startet (dann den Player zeigen). */
     var vomIphone by mutableStateOf(0)
     /** Wird gesetzt, wenn das iPhone die Wiedergabe zurückholt (dann den Player schließen). */
@@ -75,7 +61,6 @@ object Empfaenger {
 
     fun starten(c: Context) {
         if (server != null) return
-        // Fester Port, damit man die Adresse auf dem iPhone notfalls von Hand eingeben kann.
         val s = runCatching { ServerSocket(PORT) }.getOrElse { ServerSocket(0) }
         server = s
         val info = NsdServiceInfo().apply {
@@ -118,8 +103,7 @@ object Empfaenger {
         var gelesen = 0
         while (gelesen < laenge) { val n = ein.read(puffer, gelesen, laenge - gelesen); if (n < 0) break; gelesen += n }
         val json = runCatching { JSONObject(String(puffer, 0, gelesen)) }.getOrDefault(JSONObject())
-        val (code, antwort) = if ("$methode $pfad" == "POST /einrichten" && !json.has("verschluesselt")) bestaetigen(json)
-            else withContext(Dispatchers.Main) { antworte(methode, pfad, json) }
+        val (code, antwort) = withContext(Dispatchers.Main) { antworte(methode, pfad, json) }
         val text = antwort.toString().toByteArray()
         v.getOutputStream().apply {
             write("HTTP/1.1 $code OK\r\nContent-Type: application/json\r\nContent-Length: ${text.size}\r\nConnection: close\r\n\r\n".toByteArray())
@@ -136,29 +120,14 @@ object Empfaenger {
         return JSONObject(String(c.doFinal(daten, 12, daten.size - 12)))
     }
 
-    /** Zugänge ohne Code: Der Fernseher fragt nach, das iPhone wartet bis zu 90 Sekunden auf „Übernehmen“. */
-    private suspend fun bestaetigen(j: JSONObject): Pair<Int, JSONObject> {
-        // Nur eine offene Frage gleichzeitig, sonst könnte jemand im Netz den Bildschirm mit Fragen füllen.
-        if (withContext(Dispatchers.Main) { anfrage != null }) return 409 to JSONObject().put("text", "Auf dem Fernseher wartet schon eine Anfrage.")
-        val a = Anfrage(j.optString("geraet", "iPhone"), Zugang(j.optString("server"), j.optString("benutzer"), j.optString("passwort"),
-            j.optString("absServer"), j.optString("absBenutzer"), j.optString("absPasswort")))
-        withContext(Dispatchers.Main) { anfrage?.antwort?.complete(false); anfrage = a }
-        val ja = kotlinx.coroutines.withTimeoutOrNull(90_000) { a.antwort.await() } ?: false
-        withContext(Dispatchers.Main) {
-            if (anfrage === a) anfrage = null
-            if (ja) neuerZugang = a.zugang
-        }
-        return if (ja) 200 to JSONObject().put("status", "ok")
-        else 403 to JSONObject().put("text", "Auf dem Fernseher nicht bestätigt.")
-    }
-
     private suspend fun antworte(methode: String, pfad: String, j: JSONObject): Pair<Int, JSONObject> {
         val eingerichtet = Wiedergabe.navidrome != null
         return when ("$methode $pfad") {
             "GET /status" -> 200 to JSONObject().put("eingerichtet", eingerichtet).put("hoerbuecher", Wiedergabe.abs != null)
                 .put("spielt", Wiedergabe.spielt).put("titel", Wiedergabe.anzeige?.titel ?: "").put("steuern", org.json.JSONArray(AKTIONEN))
             "POST /einrichten" -> {
-                // QR-Weg: Zugänge sind mit dem Code auf dem Bildschirm verschlüsselt; nur dann ohne Rückfrage.
+                // Nur mit dem Code auf dem Bildschirm verschlüsselt; unverschlüsselte Zugänge (ältere iPhone-Fassungen) nimmt er nicht an.
+                if (!j.has("verschluesselt")) return 403 to JSONObject().put("text", "Bitte den QR-Code auf dem Fernseher mit der iPhone-Kamera scannen (dort: Einstellungen → Person hinzufügen).")
                 if (System.currentTimeMillis() < gesperrtBis) return 429 to JSONObject().put("text", "Zu viele Fehlversuche. Bitte in 10 Minuten noch einmal.")
                 val z = runCatching { entschluesseln(j.getString("verschluesselt")) }.getOrNull()
                 if (z == null) {

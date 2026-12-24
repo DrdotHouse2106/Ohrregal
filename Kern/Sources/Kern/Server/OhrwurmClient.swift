@@ -90,6 +90,9 @@ public enum Ohrwurm {
         public let gewuenscht: Int
         public let unklar: Int
         public let laeuft: Bool
+        /// Fehlendes jede Nacht nach und nach wünschen? nil bei älterem Ohrwurm.
+        public let laden: Bool?
+        public let jeNacht: Int?
         public let fehlendeLieder: [AppleLied]?
         public let unklareLieder: [AppleLied]?
         public let wiedergabelisten: [AppleListe]?
@@ -177,6 +180,11 @@ extension MusikwunschClient {
     /// `kurz`: nur die Zahlen, ohne Lieder und Wiedergabelisten.
     public func ohrwurmAppleStand(kurz: Bool = false) async throws -> Ohrwurm.AppleAbgleich {
         try await ohrwurm("apple-mediathek" + (kurz ? "?kurz=1" : ""))
+    }
+
+    @discardableResult
+    public func ohrwurmAppleLaden(_ an: Bool) async throws -> Ohrwurm.AppleAbgleich {
+        try await ohrwurm("apple-mediathek", methode: "POST", json: ["laden": an])
     }
 
     public func ohrwurmAppleLoeschen() async throws { let _: Ok = try await ohrwurm("apple-mediathek", methode: "DELETE") }

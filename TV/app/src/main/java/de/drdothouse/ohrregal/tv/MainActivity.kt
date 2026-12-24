@@ -66,11 +66,10 @@ fun App() {
     // Nur eine Person: gleich los. Mehrere: „Wer hört?“.
     var gewaehlt by remember { mutableStateOf(profile.singleOrNull()) }
     var neuePerson by remember { mutableStateOf(false) }
-    // Zugänge vom iPhone (QR-Code bzw. „Fernseher einrichten“) als Person übernehmen und gleich wählen.
+    // Zugänge vom iPhone (QR-Code) als Person übernehmen und gleich wählen.
     LaunchedEffect(Empfaenger.neuerZugang) {
         Empfaenger.neuerZugang?.let { neu -> profile = Profile.hinzufuegen(ctx, neu); gewaehlt = neu; neuePerson = false; Empfaenger.neuerZugang = null }
     }
-    Empfaenger.anfrage?.let { a -> EinrichtenFrage(a); return }
     if (profile.isEmpty() || neuePerson) {
         BackHandler(profile.isNotEmpty()) { neuePerson = false }
         AnmeldungSeite(Zugang()) { neu -> profile = Profile.hinzufuegen(ctx, neu); gewaehlt = neu; neuePerson = false }

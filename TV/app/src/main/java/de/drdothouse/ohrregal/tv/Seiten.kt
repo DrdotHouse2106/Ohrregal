@@ -309,8 +309,7 @@ fun EinstellungenTab(personen: Personen) {
         Text("Navidrome: ${z.server} (${z.benutzer})", color = Color.White)
         Text("Audiobookshelf: " + (if (z.mitHoerbuechern) "${z.absServer} (${z.absBenutzer})" else "nicht eingerichtet"), color = Color.White)
         Text("Version ${ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName}", color = Farben.gedaempft)
-        Text("Einrichten vom iPhone: Ohrregal → Start → Profilsymbol → „Fernseher einrichten“, hier „Übernehmen“ drücken.", color = Farben.gedaempft)
-        Text("Adresse dieses Fernsehers: ${Empfaenger.adresse}", color = Color.White)
+        Text("Weitere Person vom iPhone: „Person hinzufügen“ und den QR-Code mit der iPhone-Kamera scannen.", color = Farben.gedaempft)
         Text("Angemeldet als: ${z.benutzer}", color = Color.White, style = MaterialTheme.typography.titleLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(onClick = personen.wechseln) { Text("Person wechseln") }

@@ -18,7 +18,7 @@ Die Fassungen aus dem Amazon Appstore und von Google Play haben keinen eigenen U
 
 Ohrregal auf dem Fernseher öffnen. Auf dem iPhone im großen Player auf das **Fernseher-Symbol** tippen:
 - **QR-Code:** Die Anmeldeseite auf dem Fernseher zeigt einen QR-Code. Mit der iPhone-Kamera scannen, „In Ohrregal öffnen“ – fertig, ohne Bestätigung am Fernseher.
-- **Fernseher einrichten** (auch unter Start → Profilsymbol): Das iPhone schickt die Zugänge im Heimnetz, auf dem Fernseher nur noch „Übernehmen“ drücken. Tippen mit der Fernbedienung entfällt.
+- **Fernseher einrichten:** QR-Code auf dem Fernseher mit der iPhone-Kamera scannen und in Ohrregal „Senden“ antippen. Die Zugänge gehen mit dem Code verschlüsselt durchs Heimnetz; anders nimmt der Fernseher sie nicht an.
 - **Auf dem Fernseher abspielen:** Der Fernseher spielt weiter, was auf dem iPhone lief (Musik ab derselben Stelle, Hörbuch und Podcast an der gespeicherten Stelle, Radio). Das iPhone hält an.
 - **Fernbedienung:** Solange der Fernseher spielt, zeigt das iPhone Titel und Stelle und steuert Play/Pause, Springen und die Stelle. „Zurückholen“ beendet die Wiedergabe am Fernseher und spielt auf dem iPhone an derselben Stelle weiter.
 
@@ -49,7 +49,7 @@ Felder in `stand`: `art` (`musik`, `hoerbuch`, `radio`), `position` und `dauer` 
 
 ## Mehrere Personen
 
-Beim Start fragt Ohrregal „Wer hört?“, sobald mehr als eine Person eingerichtet ist. Weitere Personen kommen über den QR-Code bzw. „Fernseher einrichten“ vom jeweiligen iPhone dazu oder unter Einstellungen → „Person hinzufügen“.
+Beim Start fragt Ohrregal „Wer hört?“, sobald mehr als eine Person eingerichtet ist. Weitere Personen kommen unter Einstellungen → „Person hinzufügen“ dazu, am einfachsten per QR-Code vom jeweiligen iPhone.
 
 ## Mehrere Fernseher gleichzeitig
 

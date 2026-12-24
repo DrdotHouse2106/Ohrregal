@@ -16,7 +16,7 @@ public final class Fernseher {
         public var adresse: String { if case let .hostPort(h, _) = endpunkt { return "\(h)" }; return name }
         public var id: String { name }
 
-        /// Von Hand eingegebene Adresse bzw. Adresse aus dem QR-Code („192.168.1.20“ oder „192.168.1.20:47811“).
+        /// Adresse aus dem QR-Code („192.168.1.20“ oder „192.168.1.20:47811“).
         /// Nur private IPv4-Adressen im Heimnetz, keine Hostnamen: Zugangsdaten dürfen nie ins Internet gehen.
         public static func manuell(_ text: String) -> Geraet? {
             let t = text.trimmingCharacters(in: .whitespaces)
@@ -68,7 +68,7 @@ public final class Fernseher {
     }
 
     /// Kleine HTTP-Anfrage direkt über TCP (ohne URLSession: kein ATS, keine Namensauflösung nötig).
-    /// `warten`: Sekunden bis zur Antwort (beim Einrichten wartet der Fernseher auf „Übernehmen“).
+    /// `warten`: Sekunden bis zur Antwort (z. B. länger beim Einrichten).
     public func sende(_ g: Geraet, _ pfad: String, json: [String: Any], warten: Double = 10) async throws {
         _ = try await frage(g, pfad, json: json, warten: warten)
     }

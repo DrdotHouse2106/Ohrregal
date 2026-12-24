@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 
 /// Apple-Music-Mediathek einmalig lesen (auf dem iPhone, MusicKit) und von Ohrwurm mit der Sammlung abgleichen lassen.
-/// Es wird nichts gewünscht oder geladen; das Ergebnis zeigt, was da ist, was fehlt und was sich nicht zuordnen ließ.
+/// Das Ergebnis zeigt, was da ist, was fehlt und was sich nicht zuordnen ließ; Fehlendes lädt Ohrwurm auf Wunsch nach und nach.
 struct AppleMediathekView: View {
     @Environment(Sitzung.self) private var sitzung
     @Environment(\.scenePhase) private var phase
@@ -24,7 +24,7 @@ struct AppleMediathekView: View {
     var body: some View {
         List {
             Section {
-                Text("Ohrregal liest deine Apple-Music-Mediathek und die Wiedergabelisten auf diesem iPhone und lässt sie von Ohrwurm mit deiner Sammlung abgleichen. Gewünscht oder geladen wird dabei noch nichts. Das Ergebnis liegt auf deinem Server und ist nur mit deinem Konto zu sehen.")
+                Text("Ohrregal liest deine Apple-Music-Mediathek und die Wiedergabelisten auf diesem iPhone und lässt sie von Ohrwurm mit deiner Sammlung abgleichen. Geladen wird nur, wenn du das unten einschaltest. Das Ergebnis liegt auf deinem Server und ist nur mit deinem Konto zu sehen.")
                     .font(.callout)
                 Button { Task { await lesen() } } label: {
                     Label(stand == nil ? "Mediathek lesen und abgleichen" : "Erneut lesen (nur Neues)", systemImage: "arrow.triangle.2.circlepath")
@@ -44,6 +44,13 @@ struct AppleMediathekView: View {
                     zeile("Nicht zuzuordnen", s.unklar)
                     if s.laeuft || s.offen > 0 {
                         HStack { ProgressView(); Text("Abgleich läuft, \(s.offen) noch offen").font(.caption) }
+                    }
+                }
+                if let laden = s.laden {
+                    Section {
+                        Toggle("Fehlende nach und nach laden", isOn: Binding(get: { laden }, set: { an in Task { await fehlendeLaden(an) } }))
+                    } footer: {
+                        Text("Jede Nacht bis zu \(s.jeNacht ?? 20) Lieder, zuerst die aus deinen Wiedergabelisten. Oft kommt gleich das ganze Album mit.")
                     }
                 }
                 if let listen = s.wiedergabelisten, !listen.isEmpty {
@@ -86,6 +93,13 @@ struct AppleMediathekView: View {
                 if lieder.count > 300 { Text("… und \(lieder.count - 300) weitere").font(.caption).foregroundStyle(Farben.textGedaempft) }
             }
         }
+    }
+
+    private func fehlendeLaden(_ an: Bool) async {
+        do {
+            try await sitzung.musikwunsch?.ohrwurmAppleLaden(an)
+            if let neu = try await sitzung.musikwunsch?.ohrwurmAppleStand() { stand = neu }
+        } catch { meldung = error.deutsch }
     }
 
     private func loeschen() async {

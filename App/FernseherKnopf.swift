@@ -195,73 +195,25 @@ struct Fernbedienung: View {
     }
 }
 
-/// Fernseher einrichten ohne Tippen: Die Zugänge gehen im Heimnetz an den Fernseher, dort „Übernehmen“ drücken.
+/// Anleitung: Eingerichtet wird nur über den QR-Code auf dem Fernseher, damit die Zugänge verschlüsselt durchs WLAN gehen.
 struct FernseherEinrichten: View {
     @Environment(\.dismiss) private var schliessen
-    @State private var laeuft: String?
-    @State private var meldung: String?
-    @State private var adresse = ""
-    private var tv: Fernseher { .geteilt }
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Text("Ohrregal auf dem Fernseher öffnen. iPhone und Fernseher müssen im selben WLAN sein. Dann den Fernseher hier antippen und auf dem Fernseher „Übernehmen“ drücken.")
-                        .font(.callout)
-                }
-                Section("Gefundene Fernseher") {
-                    if tv.geraete.isEmpty {
-                        HStack { ProgressView(); Text("Suche …").foregroundStyle(.secondary) }
-                    }
-                    ForEach(tv.geraete) { g in
-                        Button { Task { await einrichten(g) } } label: {
-                            HStack {
-                                Label(g.name, systemImage: "tv")
-                                Spacer()
-                                if laeuft == g.id { ProgressView() }
-                            }
-                        }
-                        .disabled(laeuft != nil)
-                    }
-                }
-                Section {
-                    TextField("z. B. 192.168.1.20", text: $adresse)
-                        .keyboardType(.numbersAndPunctuation).autocorrectionDisabled().textInputAutocapitalization(.never)
-                    Button("Mit dieser Adresse verbinden") {
-                        if let g = Fernseher.Geraet.manuell(adresse) { Task { await einrichten(g) } } else { meldung = "Bitte eine Adresse aus deinem Heimnetz eingeben, z. B. 192.168.1.20." }
-                    }
-                    .disabled(adresse.isEmpty || laeuft != nil)
-                } header: {
-                    Text("Fernseher nicht dabei?")
+                    Label("iPhone und Fernseher müssen im selben WLAN sein.", systemImage: "1.circle")
+                    Label("Ohrregal auf dem Fernseher öffnen. Ist dort schon jemand angemeldet: Einstellungen → „Person hinzufügen“.", systemImage: "2.circle")
+                    Label("Den QR-Code auf dem Fernseher mit der Kamera-App scannen und den Hinweis antippen.", systemImage: "3.circle")
+                    Label("In Ohrregal „Senden“ antippen.", systemImage: "4.circle")
                 } footer: {
-                    Text("Die Adresse steht auf dem Fernseher auf der Anmeldeseite bzw. unter Einstellungen.")
+                    Text("Deine Zugänge gehen verschlüsselt an den Fernseher. Lesen kann sie nur der Fernseher, der den Code anzeigt.")
                 }
-                if laeuft != nil {
-                    Text("Jetzt auf dem Fernseher „Übernehmen“ drücken.").font(.headline)
-                }
-                if let meldung { Text(meldung) }
             }
             .navigationTitle("Fernseher einrichten")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Fertig") { schliessen() } }
-            .onAppear { tv.suchen() }
-        }
-    }
-
-    private func einrichten(_ g: Fernseher.Geraet) async {
-        let z = Zugaenge.geladen()
-        laeuft = g.id
-        meldung = nil
-        defer { laeuft = nil }
-        do {
-            try await tv.sende(g, "/einrichten", json: ["geraet": "Ohrregal auf dem iPhone (\(z.benutzer))",
-                                                       "server": z.server, "benutzer": z.benutzer, "passwort": z.passwort,
-                                                       "absServer": Adresse.aufbereiten(z.absServer)?.absoluteString ?? z.absServer, "absBenutzer": z.absBenutzer, "absPasswort": z.absPasswort],
-                               warten: 95)
-            meldung = "„\(g.name)“ ist eingerichtet."
-        } catch {
-            meldung = error.deutsch
         }
     }
 }
