@@ -86,6 +86,39 @@ class Hoerspiel(unittest.TestCase):
         self.assertEqual(h.norm("Die vier ???"), "die vier fragezeichen")
 
 
+class TeilDerReihe(unittest.TestCase):
+    """Haupttitel gleich Reihenname: Es muss der richtige Teil sein (Fall 24.12.2026)."""
+    def passt(self, name, **w):
+        return h.bewerte(r(name), dict(W, **w))[0] is not None
+
+    def test_name_nach_dem_strich(self):
+        w = dict(titel="TORE - Nebelwacht", reihe="TORE - Staffel 2", teil="2")
+        self.assertTrue(self.passt("Lena.Brueckmann.-.TORE.-.Nebelwacht.(Ungekuerzt)", **w))
+        self.assertFalse(self.passt("Lena.Brueckmann.-.TORE.-.Sturmflut.(Ungekuerzt)", **w))
+        self.assertFalse(self.passt("Lena Brueckmann - TORE - Staffel 2 - Sturmflut", **w))
+
+    def test_nur_die_nummer_unterscheidet(self):
+        for titel in ("Morhaven", "Morhaven (Buch 3): Eine Abenteuer-Serie"):
+            w = dict(titel=titel, reihe="Morhaven", teil="3")
+            self.assertTrue(self.passt("Lena Brueckmann - Morhaven 03-DE-2020", **w))
+            self.assertFalse(self.passt("Lena Brueckmann - Morhaven 02-DE-2020", **w))
+            self.assertFalse(self.passt("Lena Brueckmann - Morhaven-DE-2020", **w))
+
+    def test_erster_teil_ohne_nummer(self):
+        w = dict(titel="Morhaven", reihe="Morhaven", teil="1")
+        self.assertTrue(self.passt("Lena Brueckmann - Morhaven-DE-2020", **w))
+        self.assertFalse(self.passt("Lena Brueckmann - Morhaven 02-DE-2020", **w))
+
+    def test_untertitel_statt_nummer(self):
+        w = dict(titel="Morhaven: Die Glocken", reihe="Morhaven", teil="2")
+        self.assertTrue(self.passt("Lena Brueckmann - Morhaven - Die Glocken", **w))
+
+    def test_hinweis_fuer_die_app(self):
+        self.assertEqual(h.suchhinweis({"Titel passt nicht": 4}, 4, 0), "Nur andere Bücher gefunden, sucht nachts weiter")
+        self.assertIn("englische Fassung", h.suchhinweis({"Titel passt nicht": 4, "englische Fassung": 1}, 5, 0))
+        self.assertIn("Noch nichts", h.suchhinweis({}, 0, 0))
+        self.assertIn("unbrauchbar", h.suchhinweis({}, 2, 2))
+
 
 class Adressen(unittest.TestCase):
     """Schutz vor Abrufen ins Heimnetz (nur IP-Literale, kein DNS nötig)."""

@@ -39,7 +39,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.11.7"
+VERSION = "2.11.8"
 
 
 def env(name, standard=None, pflicht=False):
@@ -509,10 +509,11 @@ def abs_db():
         return None
 
 
-def abs_vorhanden(asin, titel, autor, hoerspiel=None):
+def abs_vorhanden(asin, titel, autor, hoerspiel=None, reihe=None, teil=None):
     """absItemId, falls das Buch schon in der Bibliothek ist. Über die ASIN immer; über Titel und Autor nur,
     wenn beide dieselbe Art sind (Hörspiel oder Lesung): Eine Lesung in ABS verhindert kein Hörspiel gleichen Titels.
-    hoerspiel=None: aus dem Titel ableiten („… Das ungekürzte Hörspiel“)."""
+    hoerspiel=None: aus dem Titel ableiten („… Das ungekürzte Hörspiel“).
+    reihe und teil verhindern, dass ein anderer Teil mit gleichem Haupttitel als vorhanden gilt."""
     if hoerspiel is None:
         hoerspiel = "hoerspiel" in norm(titel).split()
     v = abs_db()
@@ -532,6 +533,8 @@ def abs_vorhanden(asin, titel, autor, hoerspiel=None):
                 "WHERE li.mediaType='book' AND li.isMissing=0"):
             if ("hoerspiel" in norm(f"{t} {rel} {genres} {tags} {bib}").split()) != bool(hoerspiel):
                 continue  # andere Art (Hörspiel bzw. Lesung)
+            if anderer_teil(titel, reihe, teil, f"{t} {rel}"):
+                continue
             if norm(t or "") == nt and na and na in norm(a or ""):
                 return lid
             # Nicht zugeordnete Bücher: Titelwörter und Autor im Ordnernamen bzw. Titel
@@ -605,11 +608,47 @@ def woerter(s):
     return [w for w in norm(s).split() if w not in FUELLWOERTER] or norm(s).split()
 
 
+def teilnummern(name, reihe):
+    """Zahlen im Namen ohne die, die zum Reihennamen gehören („Staffel 2“)."""
+    zahlen = re.findall(r"\b0*(\d{1,4})\b", norm(name))
+    for z in re.findall(r"\b0*(\d{1,4})\b", norm(reihe)):
+        if z in zahlen:
+            zahlen.remove(z)
+    return zahlen
+
+
+def titelzusatz(titel):
+    """Der Teil nach dem Gedankenstrich, z. B. 'Reihe - Name (ungekürzt)' -> 'Name', sonst leer."""
+    teile = re.split(r"\s[-–—]\s", titel or "", maxsplit=1)
+    return kurztitel(teile[1]) if len(teile) > 1 else ""
+
+
+def anderer_teil(titel, reihe, teil, name):
+    """True, wenn der Haupttitel nur der Reihenname ist und der Name nicht auf diesen Teil deutet."""
+    rw = set(norm(reihe).split())
+    if not reihe or not set(woerter(kurztitel(titel))) <= rw:
+        return False
+    nw = set(norm(name).split())
+
+    def eigene(s):
+        return {x for x in norm(s).split() if x not in rw | GENERISCH | FUELLWOERTER | {"buch"} and not x.isdigit()}
+    if eigene(titel) and eigene(titel) <= nw:
+        return False
+    if eigene(titelzusatz(titel)):
+        return not eigene(titelzusatz(titel)) <= nw
+    teil = str(teil or "").strip().lstrip("0")
+    if not teil.isdigit():
+        return False
+    zahlen = teilnummern(name, reihe)
+    # Der erste Teil trägt oft keine Nummer; Jahreszahlen und Bitraten zählen nicht
+    return teil not in zahlen and not (teil == "1" and all(int(z) >= 100 for z in zahlen))
+
+
 def bewerte(r, w):
     """Gibt (punkte, hinweis) zurück; punkte None = passt nicht."""
     name = norm(r.get("title", ""))
     nw = set(name.split())
-    zahlen = re.findall(r"\b0*(\d{1,4})\b", name)
+    zahlen = teilnummern(name, w["reihe"])
     hoerspiel = bool(w["hoerspiel"]) if "hoerspiel" in w.keys() else False
     tw = woerter(kurztitel(w["titel"]))
     titel_ok = bool(tw) and all(x in nw for x in tw)
@@ -619,6 +658,8 @@ def bewerte(r, w):
     reihe_ok = bool(rw and teil and all(x in nw for x in rw) and teil.lstrip("0") in zahlen)
     if not titel_ok and not reihe_ok:
         return None, "Titel passt nicht"
+    if not reihe_ok and anderer_teil(w["titel"], w["reihe"], teil, name):
+        return None, "anderer Teil der Reihe"
     if not titel_ok:
         # Nur Reihe + Nummer: Weitere Wörter deuten auf eine Unterreihe („Kurzgeschichten 11“). Das letzte Wort
         # ist meist die Release-Gruppe und zählt nicht.
@@ -706,6 +747,8 @@ def suche(w):
     """Alle passenden Treffer, beste zuerst."""
     titel_k = kurztitel(w["titel"])
     anfragen = [f"{nachname(w['autor'])} {titel_k}", titel_k]
+    if titelzusatz(w["titel"]):
+        anfragen.append(f"{titel_k} {titelzusatz(w['titel'])}")
     if w["reihe"] and w["teil"]:
         anfragen.append(f"{w['reihe']} {w['teil']}")
         anfragen.append(f"{norm(w['reihe'])} {w['teil']}")
@@ -771,6 +814,20 @@ def nzb_laden(w, treffer):
     return ids[0]
 
 
+def suchhinweis(gruende, anzahl, verbraucht):
+    """Verständlicher Grund für die App; die Zahlen stehen im Protokoll."""
+    if not anzahl:
+        text = "Noch nichts gefunden"
+    elif verbraucht:
+        text = "Gefundene Fassungen waren unbrauchbar"
+    else:
+        # Richtiges Buch, aber falsche Fassung: den Grund nennen
+        fassung = [g for g in sorted(gruende, key=lambda g: -gruende[g])
+                   if g.endswith("Fassung") or g.startswith("Größe") or g == "zu klein"]
+        text = f"Keine passende Fassung ({fassung[0]})" if fassung else "Nur andere Bücher gefunden"
+    return text + ", sucht nachts weiter"
+
+
 def bearbeite_suche(w):
     wid = w["id"]
     if w["hoerspiel"] is None:
@@ -778,24 +835,20 @@ def bearbeite_suche(w):
         setze(wid, hoerspiel=hs)
         with db() as v:
             w = v.execute("SELECT * FROM wunsch WHERE id=?", (wid,)).fetchone()
-    vorhanden = abs_vorhanden(w["asin"], w["titel"], w["autor"], w["hoerspiel"])
+    vorhanden = abs_vorhanden(w["asin"], w["titel"], w["autor"], w["hoerspiel"], w["reihe"], w["teil"])
     if vorhanden:
         setze(wid, status="da", absItemId=vorhanden, hinweis="war schon in der Bibliothek")
         melden(w, "da")
         return
     treffer, gruende, anzahl = suche(w)
+    gefunden = len(treffer)
     verworfen = set(json.loads(w["verworfen"]))
     treffer = [t for t in treffer if t[2].get("guid") not in verworfen and t[2].get("title") not in verworfen]
     versuche = w["versuche"] + 1
     if not treffer:
-        if anzahl == 0:
-            grund = "Keine Treffer bei den Indexern"
-        else:
-            haeufig = sorted(gruende.items(), key=lambda x: -x[1])[:2]
-            grund = f"{anzahl} Treffer, keiner passt (" + "; ".join(f"{g}: {n}" for g, n in haeufig) + ")"
-        setze(wid, status="nicht_gefunden", hinweis=grund, versuche=versuche,
+        setze(wid, status="nicht_gefunden", hinweis=suchhinweis(gruende, anzahl, gefunden), versuche=versuche,
               naechsterVersuch=(jetzt() + timedelta(hours=E.neuversuch_h)).isoformat())
-        log(f"{wid}: nicht gefunden – {grund}")
+        log(f"{wid}: nicht gefunden – {anzahl} Treffer, {gefunden} schon verworfen, {gruende}")
         if w["status"] == "gewuenscht" and w["versuche"] == 0 and not w["ausReihe"]:
             melden(w, "nicht_gefunden")  # nur beim ersten Mal, nicht für jeden Teil einer Reihe
         return
@@ -1077,7 +1130,7 @@ def reihe_abgleichen(r):
         return
     neu = 0
     for t in teile:
-        in_abs = 1 if abs_vorhanden(t["asin"], t["titel"], t["autor"], t["hoerspiel"]) else 0
+        in_abs = 1 if abs_vorhanden(t["asin"], t["titel"], t["autor"], t["hoerspiel"], r["reihe"], t["teil"]) else 0
         with DB_SPERRE, db() as v:
             v.execute("INSERT INTO reihe_teil VALUES (?,?,?,?,?) ON CONFLICT(reihe, asin) DO UPDATE SET "
                       "teil=excluded.teil, titel=excluded.titel, inAbs=excluded.inAbs",
@@ -2667,7 +2720,8 @@ class Schnittstelle(BaseHTTPRequestHandler):
                     if z["benutzer"] != name:
                         v.execute("INSERT OR IGNORE INTO interesse VALUES (?,?)", (z["id"], name))
                     return self.antworte(200, als_json(z))
-        vorhanden = abs_vorhanden(w["asin"], w["titel"], w["autor"], audible_hoerspiel(w["asin"], w["titel"]))
+        vorhanden = abs_vorhanden(w["asin"], w["titel"], w["autor"], audible_hoerspiel(w["asin"], w["titel"]),
+                                  w["reihe"], w["teil"])
         if vorhanden:
             return self.fehler(409, "schon_vorhanden", "Das Hörbuch ist schon in der Bibliothek",
                                absItemId=vorhanden, titel=abs_titel(vorhanden))

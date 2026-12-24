@@ -8,6 +8,13 @@ So zählen die Versionen:
 - **TV-App:** `0.1.<Laufnummer des Ablaufs „TV-App“>`, zu sehen am Fernseher unter Einstellungen. Jede Fassung liegt als Release `tv-0.1.<Nummer>` vor.
 - **Server-Dienst:** eigene Nummer (`VERSION` in `Dienst/hoerbuch_wunsch.py`), abrufbar unter `/wunsch-api/status`.
 
+## 24.12.2026
+
+### Server-Dienst 2.11.8
+
+- **Hörbuch-Wünsche, richtiger Teil:** Heißt ein Buch wie seine Reihe (nur Nummer oder Name nach dem Strich unterscheiden die Teile), wird kein anderer Teil mehr geladen oder für „schon da“ gehalten.
+- **Verständlicher Hinweis:** statt „52 Treffer, keiner passt (…)“ steht in der App „Nur andere Bücher gefunden, sucht nachts weiter“. Die Zahlen stehen im Protokoll.
+
 ## 23.12.2026
 
 ### iPhone-App

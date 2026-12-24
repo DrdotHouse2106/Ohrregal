@@ -98,6 +98,12 @@ class Schleife(unittest.TestCase):
         self.assertIsNone(h.abs_vorhanden("B0HOERSP", "Todesurteil – Das ungekürzte Hörspiel", "Mara Quell"))
         self.assertIsNone(h.abs_vorhanden("B0HOERSP", "Todesurteil", "Mara Quell", hoerspiel=1))
         self.assertEqual(h.abs_titel("li1"), "Todesurteil (ungekürzt)")
+        # Alle Teile heißen gleich: Teil 3 im Regal ist nicht Teil 2
+        v = sqlite3.connect(pfad)
+        v.execute("UPDATE libraryItems SET title='Morhaven', relPath='Mara Quell/Morhaven/3 - Morhaven'")
+        v.commit(); v.close()
+        self.assertEqual(h.abs_vorhanden(None, "Morhaven", "Mara Quell", reihe="Morhaven", teil="3"), "li1")
+        self.assertIsNone(h.abs_vorhanden(None, "Morhaven (Buch 2)", "Mara Quell", reihe="Morhaven", teil="2"))
 
     def test_reihe_beide_fassungen(self):
         """Je Teil die beste Lesung und das beste Hörspiel (Wunsch Marcel, 10.12.2026)."""
