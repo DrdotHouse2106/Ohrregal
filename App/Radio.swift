@@ -1,11 +1,13 @@
 import Kern
 import SwiftUI
 
-/// Internetradio. Mit eigenem Dienst liegen die Sender in Navidrome (für alle Geräte gleich),
+/// Eigene Radios (Wiedergabelisten, deren Name auf „Radio“ endet) und Internetradio. Mit eigenem Dienst liegen die Sender in Navidrome (für alle Geräte gleich),
 /// sonst lokal unter „Meine Sender“. Gesucht wird im Verzeichnis radio-browser.info.
 struct RadioView: View {
     @Environment(\.client) private var client
     @Environment(Sitzung.self) private var sitzung
+    @Environment(Player.self) private var player
+    @State private var eigene: [Playlist] = []
     @State private var navidrome: [Sender] = []
     /// Sender über den Dienst (mit Logo und „von mir“); nil = Dienst nicht eingerichtet.
     @State private var server: [MusikwunschClient.ServerSender]?
@@ -17,6 +19,24 @@ struct RadioView: View {
     var body: some View {
         List {
             if let fehler { Text(fehler).font(.callout) }
+            if treffer == nil, !eigene.isEmpty {
+                Section("Aus deiner Musik") {
+                    ForEach(eigene) { r in
+                        Button { Task { await player.spieleRadio(r) } } label: {
+                            HStack(spacing: 12) {
+                                Cover(id: r.coverArt, groesse: 44)
+                                VStack(alignment: .leading) {
+                                    Text(r.name)
+                                    Text("\(r.songCount ?? 0) Lieder, endlos gemischt").font(.caption).foregroundStyle(Farben.textGedaempft)
+                                }
+                                Spacer()
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
             if let treffer {
                 Section("Gefunden") {
                     ForEach(treffer) { s in SenderZeile(sender: s, gemerkt: gemerkt(s)) { Task { await merken(s) } } }
@@ -55,7 +75,7 @@ struct RadioView: View {
         .overlay {
             if treffer?.isEmpty == true {
                 ContentUnavailableView.search
-            } else if treffer == nil, server?.isEmpty ?? (meine.liste.isEmpty && navidrome.isEmpty) {
+            } else if treffer == nil, eigene.isEmpty, server?.isEmpty ?? (meine.liste.isEmpty && navidrome.isEmpty) {
                 ContentUnavailableView("Noch keine Sender", systemImage: "dot.radiowaves.left.and.right",
                                        description: Text("Oben einen Sender suchen und mit dem Stern merken."))
             }
@@ -89,6 +109,7 @@ struct RadioView: View {
     }
 
     private func laden() async {
+        eigene = (try? await client.playlists())?.filter(\.istRadio) ?? eigene
         if sitzung.dienstDa, let dienst = sitzung.musikwunsch, let antwort = try? await dienst.sender(), antwort.eingerichtet {
             if !meine.liste.isEmpty {
                 await meine.uebertragen(dienst)

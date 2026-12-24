@@ -123,6 +123,9 @@ fun PodcastsTab(abs: Audiobookshelf, oeffne: (Seite) -> Unit) {
 
 @Composable
 fun RadioTab(n: Navidrome, oeffne: (Seite) -> Unit) {
+    // Eigene Radios: Wiedergabelisten, deren Name auf „Radio“ endet, laufen endlos gemischt.
+    val (eigene, _) = laden(n) { n.playlists().filter { it.name.endsWith("radio", ignoreCase = true) } }
+    val bereich = rememberCoroutineScope()
     // Mit eigenem Dienst gibt es Logos; sonst die Sender direkt aus Navidrome.
     val (sender, fehler) = laden(n) {
         val (code, text) = runCatching { Netz.hole(n.server + "/wunsch-api/musik/sender", kopf = n.dienstKopf) }.getOrDefault(0 to "")
@@ -132,9 +135,12 @@ fun RadioTab(n: Navidrome, oeffne: (Seite) -> Unit) {
             dienst.liste("sender").map { Triple(Sender(it.getString("id"), it.optString("name"), it.optString("streamUrl")), it.text("bild"), Unit) }
         else n.sender().map { Triple(it, null as String?, Unit) }
     }
-    if (fehler != null && sender == null) { Hinweis(fehler); return }
-    if (sender?.isEmpty() == true) { Hinweis("Keine Sender. Auf dem iPhone unter Musik → Radio suchen und mit dem Stern merken."); return }
+    if (fehler != null && sender == null && eigene.isNullOrEmpty()) { Hinweis(fehler); return }
+    if (sender?.isEmpty() == true && eigene?.isEmpty() == true) { Hinweis("Keine Sender. Auf dem iPhone unter Musik → Radio suchen und mit dem Stern merken."); return }
     LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
+        item { Reihe("Aus deiner Musik", eigene ?: emptyList()) { p -> Karte(n.cover(p.cover), p.name, "${p.anzahl} Lieder, endlos", breite = 160.dp) {
+            bereich.launch { runCatching { n.playlist(p.id) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { Wiedergabe.spieleRadio(it); oeffne(Seite.Player) } }
+        } } }
         item { Reihe("Radio", sender ?: emptyList()) { (s, bild, _) -> Karte(bild, s.name, "Internetradio", breite = 160.dp) { Wiedergabe.spiele(s); oeffne(Seite.Player) } } }
     }
 }

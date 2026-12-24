@@ -26,6 +26,7 @@ English version: [README.en.md](README.en.md)
 - Titelmenü: Als Nächstes, Zur Warteschlange, Zur Playlist, Radio ab diesem Song.
 - Playlists auf dem iPhone anlegen, bearbeiten und löschen. Alles landet in Navidrome.
 - **Internetradio** mit den Sendern aus Navidrome.
+- **Eigene Radios:** Wiedergabelisten, deren Name auf „Radio“ endet, laufen unter Radio endlos gemischt.
 - **Titel erkennen:** Das iPhone hört kurz zu und nennt das Lied. Liegt es auf dem Server, kannst du es abspielen oder in die Mediathek legen, sonst gleich wünschen.
 - **Musik wünschen** über Ohrwurm, die eigene Musiksammlung auf dem Server: Künstler suchen, sehen, was schon da ist und was fehlt, einzelne Lieder, ganze Alben oder alles Fehlende wünschen, Künstlern folgen, Neuerscheinungen, Wunschliste. Wer stattdessen Lidarr betreibt, wünscht darüber einzelne Alben. Ohne eines von beiden zeigt die App nichts davon.
 

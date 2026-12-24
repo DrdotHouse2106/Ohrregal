@@ -248,17 +248,20 @@ final class CarPlayDelegate: UIResponder, CPTemplateApplicationSceneDelegate {
     }
 
     @MainActor private func fuelleRadio(_ liste: CPListTemplate, _ client: NavidromeClient) async {
+        let eigene = ((try? await client.playlists()) ?? []).filter(\.istRadio).map { r in
+            abspielen(r.name, "Aus deiner Musik", bild: client.coverURL(r.coverArt, groesse: 200)) { await geteilterPlayer.spieleRadio(r, quelle: "CarPlay: Radio") }
+        }
         // Mit eigenem Dienst kommen die Sender samt Logo vom Dienst (sie liegen in Navidrome).
         var sender = MeineSender.geteilt.liste
         if geteilteSitzung.dienstDa, let dienst = geteilteSitzung.musikwunsch, let antwort = try? await dienst.sender(), antwort.eingerichtet {
             sender += antwort.liste.map(\.sender)
         } else if let vomServer = try? await client.sender() {
             sender += vomServer
-        } else if sender.isEmpty {
+        } else if sender.isEmpty, eigene.isEmpty {
             liste.updateSections([CPListSection(items: [neuLaden { [weak self] in await self?.fuelleRadio(liste, client) }])])
             return
         }
-        let eintraege = sender.map { s in
+        let eintraege: [CPListItem] = eigene + sender.map { s -> CPListItem in
             let e = abspielen(s.name, nil, bild: s.bild.flatMap(URL.init(string:))) { geteilterPlayer.spiele(sender: s) }
             if s.bild == nil { e.setImage(UIImage(systemName: "dot.radiowaves.left.and.right")) }
             return e

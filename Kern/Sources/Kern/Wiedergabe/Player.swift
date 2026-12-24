@@ -35,6 +35,8 @@ public final class Player {
         didSet { UserDefaults.standard.set(autoplay, forKey: "autoplay") }
     }
     @ObservationIgnored private var autoplayLaeuft = false
+    /// Eigenes Radio: Am Ende der Liste geht es mit denselben Titeln neu gemischt weiter.
+    @ObservationIgnored private var radioTitel: [Titel] = []
 
     /// Geschwindigkeit für Hörbücher.
     public var tempo: Float = UserDefaults.standard.object(forKey: "tempo") as? Float ?? 1 {
@@ -169,8 +171,18 @@ public final class Player {
     /// Sonst öffnen zwei schnelle Tipps zwei Sitzungen.
     @ObservationIgnored private var lauf = 0
 
+    /// Eigenes Radio aus einer Wiedergabeliste: endlos und immer neu gemischt.
+    public func spieleRadio(_ liste: Playlist, quelle: String = "Radio") async {
+        guard let client, let titel = try? await client.playlist(liste.id)?.entry else { return }
+        let gut = Mixe.bereinigt(titel)
+        let auswahl = gut.isEmpty ? titel : gut
+        spiele(auswahl.shuffled(), quelle: "\(quelle): \(liste.name)")
+        radioTitel = auswahl
+    }
+
     public func spiele(_ titel: [Titel], ab start: Int = 0, quelle: String? = nil, zeit: Double = 0) {
         autoplayAb = nil
+        radioTitel = []
         guard let client, !titel.isEmpty else { return }
         statistikBuchen()
         lauf += 1
@@ -656,7 +668,7 @@ public final class Player {
             anzeige = Anzeige(titel: titel.title, untertitel: titel.artist ?? "",
                               cover: client?.coverURL(titel.coverArt, groesse: 600), dauer: Double(titel.duration ?? 0))
             if let client { Task { try? await client.scrobble(titel.id, fertig: false) } }
-            if autoplay, index >= warteschlange.count - 2 { autoplayNachladen(ab: titel) }
+            if autoplay || !radioTitel.isEmpty, index >= warteschlange.count - 2 { autoplayNachladen(ab: titel) }
         }
         nowPlaying()
     }
@@ -664,6 +676,12 @@ public final class Player {
     /// Hängt ähnliche Titel an (über Last.fm), damit die Musik nicht aufhört; sonst Zufallstitel.
     private func autoplayNachladen(ab titel: Titel) {
         guard !autoplayLaeuft, let client else { return }
+        if !radioTitel.isEmpty {
+            // Der laufende und der nächste Titel kommen ans Ende der neuen Runde, sonst liefen sie gleich noch einmal.
+            let gerade = Set(warteschlange.suffix(2).map(\.id)), runde = radioTitel.shuffled()
+            haengeTitelAn(runde.filter { !gerade.contains($0.id) } + runde.filter { gerade.contains($0.id) })
+            return
+        }
         autoplayLaeuft = true
         Task {
             defer { autoplayLaeuft = false }
@@ -673,16 +691,20 @@ public final class Player {
             if neu.count < 5 { neu += ((try? await client.zufaelligeTitel(anzahl: 20)) ?? []).filter { !schon.contains($0.id) } }
             // Inzwischen etwas anderes gestartet? Dann nichts anhängen.
             guard !neu.isEmpty, !istHoerbuch, !istRadio, warteschlange.last?.id == endeVorher else { return }
-            let anfang = warteschlange.count
-            if autoplayAb == nil { autoplayAb = anfang }
-            let dazu = Array(neu.shuffled().prefix(20))
-            warteschlange += dazu
-            spuren += dazu.map { (Offline.geteilt.datei(fuerTitel: $0.id) ?? client.streamURL($0.id), 0) }
             quelle = "Autoplay"
-            // Nur anhängen, wenn der Player die bisherigen schon alle geladen hat; sonst holt sie eintragGewechselt.
-            if let letzte = stellen.values.max(), letzte == anfang - 1 { haengeAn(ab: anfang) }
-            if player.currentItem == nil { lade(ab: anfang, zeit: 0); player.play() }
+            haengeTitelAn(Array(neu.shuffled().prefix(20)))
         }
+    }
+
+    private func haengeTitelAn(_ dazu: [Titel]) {
+        guard let client else { return }
+        let anfang = warteschlange.count
+        if autoplayAb == nil { autoplayAb = anfang }
+        warteschlange += dazu
+        spuren += dazu.map { (Offline.geteilt.datei(fuerTitel: $0.id) ?? client.streamURL($0.id), 0) }
+        // Nur anhängen, wenn der Player die bisherigen schon alle geladen hat; sonst holt sie eintragGewechselt.
+        if let letzte = stellen.values.max(), letzte == anfang - 1 { haengeAn(ab: anfang) }
+        if player.currentItem == nil { lade(ab: anfang, zeit: 0); player.play() }
     }
 
     private func tick(_ sekunden: Double) {

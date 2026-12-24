@@ -140,8 +140,14 @@ object Wiedergabe {
 
     // MARK: Starten
 
-    fun spiele(liste: List<Titel>, ab: Int = 0, startMs: Long = 0) {
+    /** Eigenes Radio: Am Ende der Liste geht es mit denselben Titeln neu gemischt weiter. */
+    private var radioTitel: List<Titel> = emptyList()
+
+    fun spieleRadio(liste: List<Titel>) { spiele(liste.shuffled(), radio = liste) }
+
+    fun spiele(liste: List<Titel>, ab: Int = 0, startMs: Long = 0, radio: List<Titel> = emptyList()) {
         val n = navidrome ?: return
+        radioTitel = radio
         folgenListe = emptyList()
         beendeSitzung()
         titel = liste; spuren = emptyList(); kapitel = emptyList(); istHoerbuch = false; istRadio = false
@@ -328,6 +334,12 @@ object Wiedergabe {
     /** Endlos wie auf dem iPhone: Läuft die Liste aus, kommen ähnliche Titel dazu, sonst Zufallstitel. */
     private fun nachladen(ab: Titel) {
         val n = navidrome ?: return
+        if (radioTitel.isNotEmpty()) {
+            // Der laufende und der nächste Titel kommen ans Ende der neuen Runde, sonst liefen sie gleich noch einmal.
+            val gerade = titel.takeLast(2).map { it.id }.toSet()
+            anhaengen(radioTitel.shuffled().sortedBy { it.id in gerade })
+            return
+        }
         if (laedtNach) return
         laedtNach = true
         bereich.launch {

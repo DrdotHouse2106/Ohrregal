@@ -61,6 +61,9 @@ public struct Playlist: Codable, Hashable, Identifiable, Sendable {
     public let songCount: Int?
     public let coverArt: String?
     public let entry: [Titel]?
+
+    /// Wiedergabelisten, deren Name auf „Radio“ endet, stehen unter Radio und laufen dort endlos gemischt.
+    public var istRadio: Bool { name.lowercased().hasSuffix("radio") }
 }
 
 /// Ergebnis von Suche und „Gefällt mir“.

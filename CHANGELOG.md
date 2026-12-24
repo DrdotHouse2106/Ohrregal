@@ -12,11 +12,13 @@ So zählen die Versionen:
 
 ### iPhone-App
 
+- **Eigene Radios:** Wiedergabelisten, deren Name auf „Radio“ endet, stehen jetzt unter Radio (auch in CarPlay). Sie laufen endlos und jede Runde neu gemischt.
 - **Fehlende Apple-Lieder nach und nach laden:** neuer Schalter unter „Apple-Music-Mediathek“. Ohrwurm wünscht dann jede Nacht bis zu 20 fehlende Lieder, zuerst die aus Wiedergabelisten. Braucht das aktuelle Ohrwurm.
 - **Fernseher einrichten nur noch per QR-Code.** Der alte Weg schickte die Zugänge unverschlüsselt durchs Heimnetz.
 
 ### TV-App
 
+- **Eigene Radios** wie auf dem iPhone unter Radio.
 - **Sicherheit:** Der Fernseher nimmt Zugänge vom iPhone nur noch verschlüsselt über den QR-Code an. Eintragen mit der Fernbedienung geht weiter.
 
 ### Server-Dienst 2.11.8

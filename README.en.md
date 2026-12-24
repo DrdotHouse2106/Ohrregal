@@ -23,6 +23,7 @@ Deutsche Version: [README.md](README.md)
 - Library, search, gapless player with queue, synced lyrics, likes, AirPlay and lock screen.
 - Create and edit playlists on the phone (stored in Navidrome). Radio from any song.
 - **Internet radio** with the stations from Navidrome.
+- **Your own radio stations:** playlists whose name ends in “Radio” play endlessly shuffled under Radio.
 - **Identify a song:** the iPhone listens briefly and names the track. If it is on your server you can play it or add it to your library, otherwise request it right away.
 - **Request music** via Ohrwurm, your own music collection service on the server: search artists, see what is there and what is missing, request single songs, whole albums or everything missing, follow artists, new releases, wish list. If you run Lidarr instead, single albums are requested through it. Without either, the app shows none of this.
 
