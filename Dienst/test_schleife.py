@@ -66,6 +66,20 @@ class Schleife(unittest.TestCase):
         laden.assert_not_called()
         self.assertIn("Downloads in 24 h", self.wunsch()["hinweis"])
 
+    def test_wer_am_laengsten_wartet_kommt_zuerst(self):
+        h.E.parallel = 1
+        frueher = [(h.jetzt() - h.timedelta(hours=n)).isoformat() for n in (1, 50)]
+        h.setze("w1", status="nicht_gefunden", naechsterVersuch=frueher[0])
+        with h.db() as v:
+            w = dict(v.execute("SELECT * FROM wunsch").fetchone(), id="w2", ausReihe="r1", naechsterVersuch=frueher[1],
+                     erstellt=h.jetzt().isoformat())
+            v.execute(f"INSERT INTO wunsch ({','.join(w)}) VALUES ({','.join('?' * len(w))})", list(w.values()))
+        with mock.patch.object(h, "ruhig", return_value=True), mock.patch.object(h, "bearbeite_suche") as suche:
+            h.arbeite_einmal()
+            h.setze("w1", status="gewuenscht", naechsterVersuch=None)
+            h.arbeite_einmal()
+        self.assertEqual([a[0][0]["id"] for a in suche.call_args_list], ["w2", "w1"])
+
     def test_ungueltiges_ereignis_kippt_nicht_den_stapel(self):
         z = "2026-12-01T08:00:00Z"
         fehler, weg = h.ereignisse_speichern("ich", [{"uid": "a", "typ": "pause", "zeit": z, "art": "musik"},

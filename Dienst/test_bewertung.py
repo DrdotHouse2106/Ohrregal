@@ -104,6 +104,12 @@ class TeilDerReihe(unittest.TestCase):
             self.assertFalse(self.passt("Lena Brueckmann - Morhaven 02-DE-2020", **w))
             self.assertFalse(self.passt("Lena Brueckmann - Morhaven-DE-2020", **w))
 
+    def test_buch_mit_nummer_im_titel(self):
+        w = dict(titel="Nebelgang Buch 8", reihe="Freiherr Morhaven", teil="8")
+        self.assertTrue(self.passt("Lena.Brueckmann.-.Freiherr.Morhaven.08.-.Nebelgang.8.DE.AudioBook", **w))
+        self.assertTrue(self.passt("Lena.Brueckmann.-.Nebelgang.08.-.Freiherr.Morhaven", **w))
+        self.assertFalse(self.passt("Lena.Brueckmann.-.Nebelgang.09.-.Freiherr.Morhaven", **w))
+
     def test_erster_teil_ohne_nummer(self):
         w = dict(titel="Morhaven", reihe="Morhaven", teil="1")
         self.assertTrue(self.passt("Lena Brueckmann - Morhaven-DE-2020", **w))

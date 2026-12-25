@@ -39,7 +39,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.11.8"
+VERSION = "2.11.9"
 
 
 def env(name, standard=None, pflicht=False):
@@ -650,8 +650,9 @@ def bewerte(r, w):
     nw = set(name.split())
     zahlen = teilnummern(name, w["reihe"])
     hoerspiel = bool(w["hoerspiel"]) if "hoerspiel" in w.keys() else False
-    tw = woerter(kurztitel(w["titel"]))
-    titel_ok = bool(tw) and all(x in nw for x in tw)
+    # „Name Buch 8“ heißt als Release oft nur „Name 08“
+    tw = woerter(re.sub(r"(?<=\w )buch (?=\d)", "", norm(kurztitel(w["titel"]))))
+    titel_ok = bool(tw) and all(x in nw or (x.isdigit() and x.lstrip("0") in zahlen) for x in tw)
     teil = str(w["teil"] or "").strip()
     rw = woerter(w["reihe"]) if w["reihe"] else []
     # Folgen einer Reihe (z. B. Hörspielserien): Reihenname + Folgennummer genügen
@@ -1015,9 +1016,10 @@ def arbeite_einmal():
                           "AND zurueckgezogen=0").fetchone()[0]
         frei = max(0, E.parallel - aktiv)
         if ruhig():
+            # Neue zuerst (noch kein naechsterVersuch), dann wer am längsten wartet: So kommt jeder dran.
             offen = v.execute("SELECT * FROM wunsch WHERE zurueckgezogen=0 AND (status='gewuenscht' OR "
                               "(status IN ('nicht_gefunden','fehler') AND naechsterVersuch<=?)) "
-                              "ORDER BY ausReihe IS NOT NULL, erstellt LIMIT ?",
+                              "ORDER BY naechsterVersuch, ausReihe IS NOT NULL, erstellt LIMIT ?",
                               (jetzt().isoformat(), frei)).fetchall()
         else:  # tagsüber oder während gestreamt wird: nur ausdrückliche, neue Wünsche
             offen = v.execute("SELECT * FROM wunsch WHERE zurueckgezogen=0 AND status='gewuenscht' "

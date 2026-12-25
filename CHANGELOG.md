@@ -8,6 +8,14 @@ So zählen die Versionen:
 - **TV-App:** `0.1.<Laufnummer des Ablaufs „TV-App“>`, zu sehen am Fernseher unter Einstellungen. Jede Fassung liegt als Release `tv-0.1.<Nummer>` vor.
 - **Server-Dienst:** eigene Nummer (`VERSION` in `Dienst/hoerbuch_wunsch.py`), abrufbar unter `/wunsch-api/status`.
 
+## 25.12.2026
+
+### Server-Dienst 2.11.9
+
+- **Viel mehr deutsche Hörbücher gefunden:** `PROWLARR_KATEGORIEN` sollte jetzt auch `103130` enthalten (eigene deutsche Hörbuch-Kategorie bei SceneNZBs).
+- **Jeder Wunsch kommt dran:** Nachts wird zuerst gesucht, was am längsten wartet. Vorher kamen bei vielen offenen Wünschen die hinteren nie an die Reihe.
+- **„Name Buch 8“** passt jetzt auch auf Fassungen, die nur „Name 08“ heißen.
+
 ## 24.12.2026
 
 ### iPhone-App

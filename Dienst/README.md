@@ -24,7 +24,7 @@ Grundsätze:
 
 ## So läuft ein Hörbuchwunsch
 
-1. **Suchen** über Prowlarr in der Hörbuch-Kategorie (3030), mit mehreren Suchvarianten (Autor + Titel, Titel, Reihe + Teil).
+1. **Suchen** über Prowlarr in der Hörbuch-Kategorie (3030, dazu eigene Kategorien einzelner Indexer über `PROWLARR_KATEGORIEN`), mit mehreren Suchvarianten (Autor + Titel, Titel, Reihe + Teil).
 2. **Bewerten:** Titel und Autor müssen passen. Bei Serienfolgen genügen Reihenname und Folgennummer. Bei Büchern zählt „Ungekürzt“ mehr als „gekürzt“, und Hörspiel-, Kinder- und Lesungsfassungen werden aussortiert. Bei Hörspielen ist es umgekehrt: Hörspiel-Fassungen werden bevorzugt. Die Größe muss zur Laufzeit passen, die Sprache zum Wunsch. Verlustfreie Releases (FLAC) sind erlaubt, kleinere kommen aber zuerst. Sammelpakete gelten nur als Notlösung.
 3. **Laden** mit SABnzbd in eine eigene Kategorie, deren Ordner nicht in der Bibliothek liegt.
 4. **Einsortieren** als `Autor/Reihe/Teil - Titel` in die Audiobookshelf-Bibliothek, mit `metadata.json` (inkl. ASIN) und Cover. Das Buch wird zuerst in einem versteckten Arbeitsordner zusammengesetzt und dann in einem Schritt verschoben. So liest Audiobookshelf nie ein halbes Buch ein.
