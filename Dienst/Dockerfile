@@ -1,5 +1,5 @@
 # Hörbuchwunsch – Server-Dienst für Ohrregal
-FROM python:3.13-slim
+FROM python:3.15-slim
 
 # curl (mit HTTP/2) und openssl für Apple Push; mehr braucht der Dienst nicht
 RUN apt-get update \
