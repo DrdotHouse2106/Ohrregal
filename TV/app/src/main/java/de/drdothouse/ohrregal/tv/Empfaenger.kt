@@ -45,10 +45,6 @@ object Empfaenger {
     /** Geheimer Code (52 Zeichen, gut 256 Bit Kryptozufall, nicht zu erraten) für den QR-Code; wechselt bei jedem Start, geht nie übers Netz. */
     val code = java.security.SecureRandom().let { z -> (1..52).map { "abcdefghjkmnpqrstuvwxyz23456789"[z.nextInt(31)] }.joinToString("") }
 
-    /** Fehlversuche beim Einrichten; nach 5 ist 10 Minuten Pause. */
-    private var fehlversuche = 0
-    private var gesperrtBis = 0L
-
     /** Inhalt des QR-Codes: Die iPhone-Kamera öffnet damit Ohrregal, das richtet genau diesen Fernseher ein. */
     val qrInhalt: String
         get() = "ohrregal://fernseher?ip=${adresseIp() ?: ""}&port=${server?.localPort ?: PORT}&code=$code"
@@ -128,13 +124,8 @@ object Empfaenger {
             "POST /einrichten" -> {
                 // Nur mit dem Code auf dem Bildschirm verschlüsselt; unverschlüsselte Zugänge (ältere iPhone-Fassungen) nimmt er nicht an.
                 if (!j.has("verschluesselt")) return 403 to JSONObject().put("text", "Bitte den QR-Code auf dem Fernseher mit der iPhone-Kamera scannen (dort: Einstellungen → Person hinzufügen).")
-                if (System.currentTimeMillis() < gesperrtBis) return 429 to JSONObject().put("text", "Zu viele Fehlversuche. Bitte in 10 Minuten noch einmal.")
                 val z = runCatching { entschluesseln(j.getString("verschluesselt")) }.getOrNull()
-                if (z == null) {
-                    if (++fehlversuche >= 5) { gesperrtBis = System.currentTimeMillis() + 10 * 60_000; fehlversuche = 0 }
-                    return 403 to JSONObject().put("text", "Der QR-Code passt nicht zu diesem Fernseher. Bitte neu scannen.")
-                }
-                fehlversuche = 0
+                    ?: return 403 to JSONObject().put("text", "Der QR-Code passt nicht zu diesem Fernseher. Bitte neu scannen.")
                 neuerZugang = Zugang(z.optString("server"), z.optString("benutzer"), z.optString("passwort"),
                     z.optString("absServer"), z.optString("absBenutzer"), z.optString("absPasswort"))
                 200 to JSONObject().put("status", "ok")

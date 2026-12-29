@@ -24,7 +24,7 @@ struct AppleMediathekView: View {
     var body: some View {
         List {
             Section {
-                Text("Ohrregal liest deine Apple-Music-Mediathek und die Wiedergabelisten auf diesem iPhone und lässt sie von Ohrwurm mit deiner Sammlung abgleichen. Geladen wird nur, wenn du das unten einschaltest. Das Ergebnis liegt auf deinem Server und ist nur mit deinem Konto zu sehen.")
+                Text("Ohrregal liest deine Apple-Music-Mediathek und die Wiedergabelisten auf diesem iPhone und lässt sie von Ohrwurm mit deiner Sammlung abgleichen. Geladen wird nur, wenn du das unten einschaltest. Das Ergebnis liegt auf deinem Server und ist nur mit deinem Konto zu sehen. Lieder, die daraus geladen werden, stehen wie alle Wünsche für alle sichtbar in der Wunschliste.")
                     .font(.callout)
                 Button { Task { await lesen() } } label: {
                     Label(stand == nil ? "Mediathek lesen und abgleichen" : "Erneut lesen (nur Neues)", systemImage: "arrow.triangle.2.circlepath")

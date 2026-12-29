@@ -13,6 +13,7 @@ So zählen die Versionen:
 ### TV-App
 
 - **HomePods und andere Lautsprecher:** Mit „Ton auf: …“ wählst du, wo Musik, Radio, Hörbücher und Podcasts laufen. Im neuen Reiter „Lautsprecher“ steuerst du jeden einzeln, und sie spielen weiter, wenn der Fernseher aus ist. Braucht Server-Dienst 2.12.0 und Music Assistant.
+- **Einrichten per QR-Code** lässt sich nicht mehr durch fünf falsche Versuche für zehn Minuten blockieren. Der Code ist lang genug, Raten bringt nichts.
 
 ### Server-Dienst 2.12.0
 
