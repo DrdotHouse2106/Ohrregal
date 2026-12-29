@@ -39,7 +39,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "2.11.9"
+VERSION = "2.12.0"
 
 
 def env(name, standard=None, pflicht=False):
@@ -111,6 +111,15 @@ class Einstellungen:
         # Ohrwurm (Musiksammlung mit Apple-Katalog): Die App spricht nur über diesen Dienst mit ihm.
         self.ohrwurm = env("OHRWURM_URL", "").rstrip("/")
         self.ohrwurm_zugang = env("OHRWURM_ZUGANG", "")
+        # Lautsprecher (z. B. HomePods) über Music Assistant: nur für die genannten Navidrome-Benutzer, sonst könnte
+        # jeder mit Zugang bei anderen zu Hause Musik starten. Der Token liegt in einer Datei und wird je Aufruf gelesen.
+        self.lautsprecher = env("LAUTSPRECHER_URL", "").rstrip("/")
+        self.lautsprecher_token = env("LAUTSPRECHER_TOKEN_DATEI", "")
+        self.lautsprecher_quelle = env("LAUTSPRECHER_QUELLE", "")
+        # „Name“ oder „Name=Quelle“: Quelle ist der Audiobookshelf-Zugang dieser Person in Music Assistant. Ohne sie gibt
+        # es dort keine Hörbücher und Podcasts, denn sonst landete die Hörstelle beim falschen Konto.
+        self.lautsprecher_benutzer = {n.strip().lower(): q.strip() for n, _, q in
+                                      (b.partition("=") for b in env("LAUTSPRECHER_BENUTZER", "").split(",")) if n.strip()}
         # Reverse-Proxys, deren X-Forwarded-For/X-Real-IP geglaubt wird (für die Fehlversuchssperre)
         self.proxys = {p.strip() for p in env("WUNSCH_PROXYS", "").split(",") if p.strip()}
 
@@ -1852,6 +1861,77 @@ def navidrome_benutzer(u, t, s_):
     return name
 
 
+# ---------------------------------------------------------------- Lautsprecher (Music Assistant)
+
+LAUTSPRECHER_AKTIONEN = {"umschalten": "player_queues/play_pause", "weiter": "player_queues/next",
+                         "zurueck": "player_queues/previous", "stopp": "player_queues/stop"}
+
+
+def lautsprecher_erlaubt(benutzer):
+    return bool(E.lautsprecher and E.lautsprecher_token and E.lautsprecher_quelle
+                and benutzer.startswith("nd:") and benutzer[3:].lower() in E.lautsprecher_benutzer)
+
+
+def lautsprecher_ruf(befehl, **args):
+    with open(E.lautsprecher_token) as f:
+        token = f.read().strip()
+    daten = json.dumps({"message_id": "1", "command": befehl, "args": args}).encode()
+    return json.loads(hole(E.lautsprecher + "/api", daten, {"Authorization": "Bearer " + token,
+                                                            "Content-Type": "application/json"}, zeit=30) or b"null")
+
+
+def lautsprecher_liste():
+    liste = []
+    for p in lautsprecher_ruf("players/all", return_unavailable=True) or []:
+        if not p.get("enabled", True) or p.get("hide_in_ui"):
+            continue
+        m = p.get("current_media") or {}
+        quelle = m if m.get("elapsed_time") is not None else p
+        position, spielt = quelle.get("elapsed_time") or 0, p.get("playback_state") == "playing"
+        if spielt and quelle.get("elapsed_time_last_updated"):   # Der Stand ist vom letzten Bericht des Lautsprechers.
+            position += max(0, time.time() - quelle["elapsed_time_last_updated"])
+        dauer = m.get("duration") or 0
+        liste.append({"id": p["player_id"], "name": p["name"],
+                      "art": {"audiobook": "hoerbuch", "podcast_episode": "hoerbuch", "radio": "radio"}.get(m.get("media_type"), "musik"),
+                      "bereit": bool(p.get("available")), "spielt": spielt,
+                      "titel": m.get("title"), "kuenstler": m.get("artist"), "dauer": dauer,
+                      "position": round(min(position, dauer) if dauer else position, 1), "lautstaerke": p.get("volume_level")})
+    return sorted(liste, key=lambda x: x["name"])
+
+
+def lautsprecher_medien(d, abs_quelle):
+    """Adressen für Music Assistant: `titel` (Navidrome-IDs), `hoeren` (Hörbuch bzw. Folge) oder `radio` (Stream)."""
+    def gut(i):
+        return isinstance(i, str) and re.fullmatch(r"[\w-]{1,64}", i)
+    if d.get("radio"):
+        url = str(d["radio"])[:1000]
+        return [url] if oeffentliche_url(url, http_erlaubt=True) else []
+    if d.get("hoeren"):
+        if not abs_quelle:
+            return []
+        return [f"{abs_quelle}://podcast_episode/{h['id']} {h['folge']}" if h.get("folge") else f"{abs_quelle}://audiobook/{h['id']}"
+                for h in d["hoeren"][:50] if gut(h.get("id")) and (not h.get("folge") or gut(h["folge"]))]
+    return [f"{E.lautsprecher_quelle}://track/{t}" for t in (d.get("titel") or [])[:200] if gut(t)]
+
+
+def lautsprecher_spielen(pid, d, abs_quelle=""):
+    """Ersetzt, was auf diesem Lautsprecher läuft. Hörbücher und Folgen beginnen an der gespeicherten Stelle."""
+    medien = lautsprecher_medien(d, abs_quelle)
+    if not medien:
+        raise ValueError("nichts abzuspielen")
+    lautsprecher_ruf("player_queues/play_media", queue_id=pid, option="replace", shuffle=False, media=medien)
+    lautsprecher_ruf("player_queues/repeat", queue_id=pid, repeat_mode="all" if d.get("endlos") else "off")
+
+
+def lautsprecher_steuern(pid, d):
+    if d.get("aktion") == "springen":   # um … Sekunden vor oder zurück
+        stelle = next(x["position"] for x in lautsprecher_liste() if x["id"] == pid) + int(d["um"])
+        return lautsprecher_ruf("player_queues/seek", queue_id=pid, position=max(0, int(stelle)))
+    if d.get("aktion") == "lautstaerke":
+        return lautsprecher_ruf("players/cmd/volume_set", player_id=pid, volume_level=max(0, min(100, int(d["wert"]))))
+    lautsprecher_ruf(LAUTSPRECHER_AKTIONEN[d.get("aktion")], queue_id=pid)
+
+
 # ---------------------------------------------------------------- Hörprotokoll (bleibt im Haus)
 
 EREIGNIS_TYPEN = {"start", "ende", "uebersprungen", "gespult", "pause", "gefaellt", "gefaellt_nicht", "playlist",
@@ -2492,8 +2572,40 @@ class Schnittstelle(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(antwort)
 
+    def lautsprecher(self, methode, teile):
+        """GET /lautsprecher, POST /lautsprecher/<id>/spielen und /steuern."""
+        name = self.benutzer()
+        if not name:
+            return
+        if not lautsprecher_erlaubt(name):
+            # Beim Lesen kein Fehler: Die App zeigt dann einfach keine Lautsprecher.
+            return self.antworte(200, {"lautsprecher": []}) if methode == "GET" else \
+                self.fehler(403, "nicht_erlaubt", "Keine Lautsprecher für dieses Konto")
+        abs_quelle = E.lautsprecher_benutzer[name[3:].lower()]
+        try:
+            if methode == "GET" and len(teile) == 1:
+                return self.antworte(200, {"lautsprecher": lautsprecher_liste(), "hoerbuecher": bool(abs_quelle)})
+            if methode == "POST" and len(teile) == 3 and re.fullmatch(r"\w{1,64}", teile[1]) and teile[2] in ("spielen", "steuern"):
+                d = self.koerper()
+                if teile[2] == "spielen":
+                    lautsprecher_spielen(teile[1], d, abs_quelle)
+                else:
+                    lautsprecher_steuern(teile[1], d)
+                return self.antworte(200, {"status": "ok"})
+        except urllib.error.HTTPError as f:   # zuerst: HTTPError ist auch ein OSError
+            log("Lautsprecher:", f, f.read(300))
+            return self.fehler(502, "lautsprecher_fehler", "Der Lautsprecher hat das nicht angenommen")
+        except (KeyError, TypeError, ValueError, AttributeError, StopIteration):
+            return self.fehler(400, "ungueltig", "Titel bzw. Aktion fehlt oder ist ungültig")
+        except OSError as f:
+            log("Lautsprecher:", f)
+            return self.fehler(502, "lautsprecher_weg", "Die Lautsprecher sind gerade nicht erreichbar")
+        return self.fehler(404, "unbekannt", "Diesen Pfad gibt es nicht")
+
     def do_GET(self):
         teile, abfrage = self.pfad()
+        if teile[:1] == ["lautsprecher"]:
+            return self.lautsprecher("GET", teile)
         if teile == ["status"]:
             # Was eingerichtet ist, damit die App nur passende Einstiege zeigt (Ohrwurm zuerst, Lidarr optional).
             return self.antworte(200, {"ok": True, "version": VERSION, "ohrwurm": bool(E.ohrwurm and E.ohrwurm_zugang),
@@ -2609,6 +2721,8 @@ class Schnittstelle(BaseHTTPRequestHandler):
 
     def do_POST(self):
         teile, _ = self.pfad()
+        if teile[:1] == ["lautsprecher"]:
+            return self.lautsprecher("POST", teile)
         name = self.benutzer()
         if not name:
             return

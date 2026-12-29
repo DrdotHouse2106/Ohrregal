@@ -201,5 +201,58 @@ class ApplePush(unittest.TestCase):
         self.assertEqual(len(h.der_zu_roh(der)), 64)
 
 
+class LautsprecherTest(unittest.TestCase):
+    """HomePods über Music Assistant: nur für freigegebene Konten, nur geprüfte Titel."""
+
+    def setUp(self):
+        h.E = types.SimpleNamespace(lautsprecher="http://ma", lautsprecher_token="/t", lautsprecher_quelle="nd--x",
+                                    lautsprecher_benutzer={"mara": "abs--m"})
+
+    def test_nur_freigegebene_konten(self):
+        self.assertTrue(h.lautsprecher_erlaubt("nd:Mara"))
+        for b in ("nd:tom", "abs:mara", "mara", "nd:"):
+            self.assertFalse(h.lautsprecher_erlaubt(b), b)
+        h.E.lautsprecher_token = ""
+        self.assertFalse(h.lautsprecher_erlaubt("nd:mara"))
+
+    def test_spielen_uebergibt_nur_gueltige_ids(self):
+        with mock.patch.object(h, "lautsprecher_ruf") as ruf:
+            h.lautsprecher_spielen("p1", {"titel": ["a1", "../x", 7, "b-2"], "endlos": True})
+            self.assertEqual(ruf.call_args_list[0].kwargs["media"], ["nd--x://track/a1", "nd--x://track/b-2"])
+            self.assertEqual(ruf.call_args_list[1].kwargs["repeat_mode"], "all")
+            ruf.reset_mock()
+            self.assertRaises(ValueError, h.lautsprecher_spielen, "p1", {"titel": ["a/b"]})
+            ruf.assert_not_called()
+
+    def test_hoerbuecher_nur_mit_eigenem_zugang(self):
+        d = {"hoeren": [{"id": "b1"}, {"id": "p1", "folge": "f1"}, {"id": "x/y"}]}
+        self.assertEqual(h.lautsprecher_medien(d, "abs--m"), ["abs--m://audiobook/b1", "abs--m://podcast_episode/p1 f1"])
+        self.assertEqual(h.lautsprecher_medien(d, ""), [])
+
+    def test_radio_nie_ins_heimnetz(self):
+        self.assertEqual(h.lautsprecher_medien({"radio": "http://127.0.0.1:8095/x"}, ""), [])
+        self.assertEqual(h.lautsprecher_medien({"radio": "file:///etc/passwd"}, ""), [])
+
+    def test_springen(self):
+        with mock.patch.object(h, "lautsprecher_ruf") as ruf, \
+                mock.patch.object(h, "lautsprecher_liste", return_value=[{"id": "p1", "position": 10.0}]):
+            h.lautsprecher_steuern("p1", {"aktion": "springen", "um": -15})
+            ruf.assert_called_once_with("player_queues/seek", queue_id="p1", position=0)
+
+    def test_steuern(self):
+        with mock.patch.object(h, "lautsprecher_ruf") as ruf:
+            h.lautsprecher_steuern("p1", {"aktion": "lautstaerke", "wert": 140})
+            ruf.assert_called_once_with("players/cmd/volume_set", player_id="p1", volume_level=100)
+            self.assertRaises(KeyError, h.lautsprecher_steuern, "p1", {"aktion": "loeschen"})
+
+    def test_liste_rechnet_die_stelle_weiter(self):
+        p = dict(player_id="p1", name="Küche", available=True, playback_state="playing", volume_level=20,
+                 current_media=dict(title="T", artist="K", duration=100, elapsed_time=10, elapsed_time_last_updated=1000))
+        with mock.patch.object(h, "lautsprecher_ruf", return_value=[p, dict(p, player_id="p2", hide_in_ui=True)]), \
+                mock.patch.object(h.time, "time", return_value=1005):
+            liste = h.lautsprecher_liste()
+        self.assertEqual([(x["id"], x["position"], x["spielt"]) for x in liste], [("p1", 15, True)])
+
+
 if __name__ == "__main__":
     unittest.main()

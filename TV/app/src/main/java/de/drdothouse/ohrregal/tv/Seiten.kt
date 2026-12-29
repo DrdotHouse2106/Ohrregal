@@ -44,10 +44,12 @@ fun StartTab(n: Navidrome, abs: Audiobookshelf?, oeffne: (Seite) -> Unit) {
     if (fehler != null && zuletzt == null) { Hinweis("Navidrome nicht erreichbar: $fehler"); return }
     LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
         item {
-            Button(onClick = { bereich.launch { runCatching { n.zufall() }.onSuccess { Wiedergabe.spiele(it); oeffne(Seite.Player) } } },
-                modifier = Modifier.padding(start = 48.dp, top = 8.dp)) { Text("▶  Spiel etwas für mich") }
+            Row(Modifier.padding(start = 48.dp, top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = { bereich.launch { runCatching { n.zufall() }.onSuccess { oeffne(Lautsprecher.starte(it)) } } }) { Text("▶  Spiel etwas für mich") }
+                ZielKnopf()
+            }
         }
-        item { Reihe("Hörbücher weiterhören", weiter ?: emptyList()) { e -> Karte(abs?.cover(e.id, e.stand), e.titel, e.autor) { Wiedergabe.spiele(e.id); oeffne(Seite.Player) } } }
+        item { Reihe("Hörbücher weiterhören", weiter ?: emptyList()) { e -> Karte(abs?.cover(e.id, e.stand), e.titel, e.autor) { oeffne(Lautsprecher.hoere(e.id, null, e.titel, abs?.cover(e.id, e.stand))) } } }
         item { Reihe("Neue Folgen", folgen ?: emptyList()) { f -> FolgenKarte(f, abs, oeffne) } }
         item { Reihe("Zuletzt gespielt", zuletzt ?: emptyList()) { a -> AlbumKarte(a, n, oeffne) } }
         item { Reihe("Am häufigsten gespielt", haeufig ?: emptyList()) { a -> AlbumKarte(a, n, oeffne) } }
@@ -61,7 +63,7 @@ fun AlbumKarte(a: Album, n: Navidrome, oeffne: (Seite) -> Unit) = Karte(n.cover(
 @Composable
 fun FolgenKarte(f: Folge, abs: Audiobookshelf?, oeffne: (Seite) -> Unit) =
     Karte(abs?.cover(f.itemId), f.titel, listOf(f.podcast, datumText(f.datum)).filter { it.isNotEmpty() }.joinToString(" · "), breite = 220.dp) {
-        Wiedergabe.spiele(f.itemId, f.id); oeffne(Seite.Player)
+        oeffne(Lautsprecher.hoere(f.itemId, f.id, f.titel, abs?.cover(f.itemId)))
     }
 
 fun datumText(ms: Long) = if (ms <= 0) "" else SimpleDateFormat("d. MMM", Locale.GERMAN).format(Date(ms))
@@ -86,8 +88,9 @@ fun HoerbuecherTab(abs: Audiobookshelf, oeffne: (Seite) -> Unit) {
     val (weiter, fehler) = laden(abs) { abs.angefangen() }
     val (bibliotheken, _) = laden(abs) { abs.bibliotheken("book").map { abs.eintraege(it, neueste = true, anzahl = 30) to abs.eintraege(it, anzahl = 200) } }
     if (fehler != null && weiter == null) { Hinweis("Audiobookshelf nicht erreichbar: $fehler"); return }
-    val start: (Eintrag) -> Unit = { e -> Wiedergabe.spiele(e.id); oeffne(Seite.Player) }
+    val start: (Eintrag) -> Unit = { e -> oeffne(Lautsprecher.hoere(e.id, null, e.titel, abs.cover(e.id, e.stand))) }
     LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
+        item { ZielKnopf(Modifier.padding(start = 48.dp, top = 8.dp)) }
         item { Reihe("Weiterhören", weiter ?: emptyList()) { e -> Karte(abs.cover(e.id, e.stand), e.titel, e.autor) { start(e) } } }
         (bibliotheken ?: emptyList()).forEach { (neu, alle) ->
             item { Reihe("Kürzlich hinzugefügt", neu) { e -> Karte(abs.cover(e.id, e.stand), e.titel, e.autor) { start(e) } } }
@@ -113,8 +116,9 @@ fun PodcastsTab(abs: Audiobookshelf, oeffne: (Seite) -> Unit) {
             Button(onClick = {
                 val f = fav ?: emptyList()
                 val liste = (folgenRoh ?: emptyList()).filter { f.isEmpty() || it.itemId in f }.sortedByDescending { it.datum }
-                Wiedergabe.spieleFolgen(liste); oeffne(Seite.Player)
+                oeffne(Lautsprecher.hoere(liste) { abs.cover(it.itemId) })
             }, modifier = Modifier.padding(start = 48.dp, top = 8.dp)) { Text("▶  Alle neuen Folgen meiner Podcasts") }
+            ZielKnopf(Modifier.padding(start = 48.dp, top = 8.dp))
         }
         item { Reihe("Neue Folgen", folgen ?: emptyList()) { f -> FolgenKarte(f, abs, oeffne) } }
         item { Reihe("Podcasts", podcasts ?: emptyList()) { p -> Karte(abs.cover(p.id, p.stand), (if (rang(p.id) != Int.MAX_VALUE) "★ " else "") + p.titel, p.autor) { oeffne(Seite.PodcastS(p)) } } }
@@ -138,10 +142,11 @@ fun RadioTab(n: Navidrome, oeffne: (Seite) -> Unit) {
     if (fehler != null && sender == null && eigene.isNullOrEmpty()) { Hinweis(fehler); return }
     if (sender?.isEmpty() == true && eigene?.isEmpty() == true) { Hinweis("Keine Sender. Auf dem iPhone unter Musik → Radio suchen und mit dem Stern merken."); return }
     LazyColumn(contentPadding = PaddingValues(bottom = 48.dp)) {
+        item { ZielKnopf(Modifier.padding(start = 48.dp, top = 8.dp)) }
         item { Reihe("Aus deiner Musik", eigene ?: emptyList()) { p -> Karte(n.cover(p.cover), p.name, "${p.anzahl} Lieder, endlos", breite = 160.dp) {
-            bereich.launch { runCatching { n.playlist(p.id) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { Wiedergabe.spieleRadio(it); oeffne(Seite.Player) } }
+            bereich.launch { runCatching { n.playlist(p.id) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { oeffne(Lautsprecher.starte(it, radio = true)) } }
         } } }
-        item { Reihe("Radio", sender ?: emptyList()) { (s, bild, _) -> Karte(bild, s.name, "Internetradio", breite = 160.dp) { Wiedergabe.spiele(s); oeffne(Seite.Player) } } }
+        item { Reihe("Radio", sender ?: emptyList()) { (s, bild, _) -> Karte(bild, s.name, "Internetradio", breite = 160.dp) { oeffne(Lautsprecher.radio(s, bild)) } } }
     }
 }
 
@@ -160,9 +165,11 @@ fun TitelSeite(titel: String, untertitel: String, cover: String?, oeffne: (Seite
             Text(untertitel, color = Farben.gedaempft, maxLines = 1)
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { liste?.let { Wiedergabe.spiele(it); oeffne(Seite.Player) } }, modifier = Modifier.focusRequester(fokus)) { Text("▶ Abspielen") }
-                Button(onClick = { liste?.let { Wiedergabe.spiele(it.shuffled()); oeffne(Seite.Player) } }) { Text("Zufällig") }
+                Button(onClick = { liste?.let { oeffne(Lautsprecher.starte(it)) } }, modifier = Modifier.focusRequester(fokus)) { Text("▶ Abspielen") }
+                Button(onClick = { liste?.let { oeffne(Lautsprecher.starte(it.shuffled())) } }) { Text("Zufällig") }
             }
+            Spacer(Modifier.height(10.dp))
+            ZielKnopf()
         }
         Spacer(Modifier.width(32.dp))
         when {
@@ -170,7 +177,7 @@ fun TitelSeite(titel: String, untertitel: String, cover: String?, oeffne: (Seite
             liste == null -> Hinweis("Lädt …")
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(liste) { i, t ->
-                    ListItem(selected = false, onClick = { Wiedergabe.spiele(liste, i); oeffne(Seite.Player) },
+                    ListItem(selected = false, onClick = { oeffne(Lautsprecher.starte(liste, i)) },
                         headlineContent = { Text(t.titel, maxLines = 1) },
                         supportingContent = { Text(t.kuenstler, maxLines = 1) },
                         trailingContent = { Text(zeitText(t.dauer.toDouble())) })
@@ -203,6 +210,7 @@ fun PodcastSeite(p: Eintrag, abs: Audiobookshelf?, oeffne: (Seite) -> Unit) {
             Text(p.titel, style = MaterialTheme.typography.headlineSmall, color = Color.White)
             Text("${folgen?.size ?: 0} Folgen", color = Farben.gedaempft)
             FavoritKnopf(p.id, abs)
+            ZielKnopf(Modifier.padding(top = 12.dp))
         }
         Spacer(Modifier.width(32.dp))
         when {
@@ -210,7 +218,7 @@ fun PodcastSeite(p: Eintrag, abs: Audiobookshelf?, oeffne: (Seite) -> Unit) {
             folgen == null -> Hinweis("Lädt …")
             else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 itemsIndexed(folgen) { i, f ->
-                    ListItem(selected = false, onClick = { Wiedergabe.spiele(f.itemId, f.id); oeffne(Seite.Player) },
+                    ListItem(selected = false, onClick = { oeffne(Lautsprecher.hoere(f.itemId, f.id, f.titel, abs?.cover(p.id, p.stand, 600))) },
                         modifier = if (i == 0) Modifier.focusRequester(fokus) else Modifier,
                         headlineContent = { Text(f.titel, maxLines = 2, color = if ((stand?.get(f.id) ?: 0.0) >= 1) Farben.gedaempft else Color.Unspecified) },
                         supportingContent = { Text(listOf(datumText(f.datum), if (f.dauer > 0) "${(f.dauer / 60).toInt()} Min." else "").filter { it.isNotEmpty() }.joinToString(" · ")) },

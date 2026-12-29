@@ -117,6 +117,7 @@ In Ohrregal dann **Hörbuch wünschen** öffnen. Die App nimmt automatisch die A
 | `ABS_BIBLIOTHEK_PFAD` | Audiobookshelf → Einstellungen → Bibliotheken → Bibliothek bearbeiten → Ordner |
 | `ABS_BIBLIOTHEK_ID` | Bibliothek in Audiobookshelf öffnen, die ID steht in der Adresse: `…/library/<ID>/…` |
 | `OHRWURM_URL`, `OHRWURM_ZUGANG` | Adresse von Ohrwurm im Heimnetz und dessen Zugangsschlüssel. Beides leer lassen, wenn es kein Ohrwurm gibt |
+| `LAUTSPRECHER_…` | Optional: Musik auf Lautsprechern (z. B. HomePods) über Music Assistant, siehe `beispiel.env`. Nur die genannten Benutzer dürfen abspielen |
 | `LIDARR_KEY` | Lidarr → Settings → General → Security → API Key |
 | `LIDARR_ORDNER` | Lidarr → Settings → Media Management → Root Folders |
 | Lidarr-Profil-IDs | Lidarr → Settings → Profiles, Profil bearbeiten, die Zahl in der Adresse |

@@ -55,6 +55,10 @@ Beim Start fragt Ohrregal „Wer hört?“, sobald mehr als eine Person eingeric
 
 Für Räume mit mehreren Fernsehern (z. B. Werkstatt): Auf dem Fernseher, der den Ton vorgibt, unter **Einstellungen → Mehrere Fernseher gleichzeitig** die anderen dazuholen. Auf ihnen muss Ohrregal geöffnet und eine Person gewählt sein. Sie spielen dann dasselbe an derselben Stelle. Kleine Abweichungen gleichen sie über ein minimal geändertes Tempo aus, also ohne Sprünge. Hat ein Fernseher eine eigene Tonverzögerung, lässt sich das dort in 20-ms-Schritten ausgleichen. Radio läuft auf allen, aber nicht genau gleich (Live-Stream).
 
+## Ton auf Lautsprechern (z. B. HomePods)
+
+Mit dem eigenen Dienst und [Music Assistant](https://www.music-assistant.io) spielen Musik, Radio, Hörbücher und Podcasts direkt auf Lautsprechern im Haus, der Fernseher ist dann nur die Fernbedienung. **„Ton auf: …“** wählt das Ziel (auf „Start“, bei Alben, Wiedergabelisten, Hörbüchern, Podcasts, Radio und im Reiter **Lautsprecher**). Jeder Lautsprecher hat seine eigene Wiedergabe, Pause und Lautstärke und spielt weiter, wenn der Fernseher aus ist. Bei Hörbüchern und Podcasts bleibt die Hörstelle jeder Person erhalten; dafür braucht Music Assistant je Person einen eigenen Audiobookshelf-Zugang. Eingerichtet wird das am Dienst (`LAUTSPRECHER_…` in `Dienst/beispiel.env`); ohne ihn erscheint in der App nichts davon.
+
 ## Bauen
 
 GitHub testet und baut bei jedem Push in `TV/` (Reiter **Actions → TV-App**) und legt die APK im Release „tv“ ab.

@@ -19,6 +19,7 @@ sealed interface Seite {
     data class PlaylistS(val playlist: Playlist) : Seite
     data class PodcastS(val podcast: Eintrag) : Seite
     data object Player : Seite
+    data class LautsprecherS(val id: String) : Seite
 }
 
 class MainActivity : ComponentActivity() {
@@ -86,6 +87,7 @@ fun App() {
         zugang = zugang,
     )
     val navidrome = remember(zugang) { Navidrome(zugang.server, zugang.benutzer, zugang.passwort).also { Wiedergabe.navidrome = it } }
+    LaunchedEffect(navidrome) { Lautsprecher.zuruecksetzen(); Lautsprecher.laden() }
     val abs = remember(zugang) {
         (if (zugang.mitHoerbuechern) Audiobookshelf(zugang.absServer, zugang.absBenutzer, zugang.absPasswort) else null).also { Wiedergabe.abs = it }
     }
@@ -104,12 +106,13 @@ fun App() {
         is Seite.KuenstlerS -> KuenstlerSeite(s.kuenstler, navidrome, oeffne)
         is Seite.PodcastS -> PodcastSeite(s.podcast, abs, oeffne)
         Seite.Player -> PlayerSeite()
+        is Seite.LautsprecherS -> LautsprecherSeite(s.id)
     }
 }
 
 @Composable
 fun Haupt(navidrome: Navidrome, abs: Audiobookshelf?, oeffne: (Seite) -> Unit, personen: Personen) {
-    val tabs = listOfNotNull("Start", "Musik", if (abs != null) "Hörbücher" else null, if (abs != null) "Podcasts" else null, "Radio", "Einstellungen")
+    val tabs = listOfNotNull("Start", "Musik", if (abs != null) "Hörbücher" else null, if (abs != null) "Podcasts" else null, "Radio", if (Lautsprecher.liste.isNotEmpty()) "Lautsprecher" else null, "Einstellungen")
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 40.dp, end = 40.dp, top = 24.dp, bottom = 8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -125,12 +128,13 @@ fun Haupt(navidrome: Navidrome, abs: Audiobookshelf?, oeffne: (Seite) -> Unit, p
                 Button(onClick = { oeffne(Seite.Player) }) { Text((if (Wiedergabe.spielt) "▶ " else "❚❚ ") + a.titel, maxLines = 1) }
             }
         }
-        when (tabs[tab]) {
+        when (tabs.getOrElse(tab) { "Start" }) {
             "Start" -> StartTab(navidrome, abs, oeffne)
             "Musik" -> MusikTab(navidrome, oeffne)
             "Hörbücher" -> HoerbuecherTab(abs!!, oeffne)
             "Podcasts" -> PodcastsTab(abs!!, oeffne)
             "Radio" -> RadioTab(navidrome, oeffne)
+            "Lautsprecher" -> LautsprecherTab()
             else -> EinstellungenTab(personen)
         }
     }

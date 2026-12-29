@@ -8,6 +8,16 @@ So zählen die Versionen:
 - **TV-App:** `0.1.<Laufnummer des Ablaufs „TV-App“>`, zu sehen am Fernseher unter Einstellungen. Jede Fassung liegt als Release `tv-0.1.<Nummer>` vor.
 - **Server-Dienst:** eigene Nummer (`VERSION` in `Dienst/hoerbuch_wunsch.py`), abrufbar unter `/wunsch-api/status`.
 
+## 29.12.2026
+
+### TV-App
+
+- **HomePods und andere Lautsprecher:** Mit „Ton auf: …“ wählst du, wo Musik, Radio, Hörbücher und Podcasts laufen. Im neuen Reiter „Lautsprecher“ steuerst du jeden einzeln, und sie spielen weiter, wenn der Fernseher aus ist. Braucht Server-Dienst 2.12.0 und Music Assistant.
+
+### Server-Dienst 2.12.0
+
+- **Lautsprecher über Music Assistant** abspielen und steuern, nur für freigegebene Benutzer.
+
 ## 25.12.2026
 
 ### Server-Dienst 2.11.9

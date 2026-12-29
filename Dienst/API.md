@@ -232,6 +232,14 @@ In Navidrome dürfen nur Admins Internetradio-Sender anlegen oder löschen. Der 
 - `DELETE /musik/sender/{id}` liefert `204`. Für alle anderen kommt `403 nicht_erlaubt`, erlaubt ist es nur für den, der den Sender über den Dienst angelegt hat, oder für Navidrome-Admins.
 - Fehler bei Störungen: `502 navidrome_fehler`.
 
+## Lautsprecher über Music Assistant (ab 2.12.0)
+
+Nur für die Navidrome-Benutzer aus `LAUTSPRECHER_BENUTZER`. Für alle anderen ist die Liste leer, Steuern endet mit 403.
+
+- `GET /lautsprecher` → `{"lautsprecher": [{id, name, art, bereit, spielt, titel, kuenstler, position, dauer, lautstaerke}], "hoerbuecher": true|false}` (`art`: `musik`, `hoerbuch` oder `radio`)
+- `POST /lautsprecher/{id}/spielen` mit `{"titel": [Navidrome-IDs], "endlos": false}`, `{"hoeren": [{"id": …, "folge": …}]}` (Audiobookshelf, `folge` nur bei Podcasts, ab der gespeicherten Stelle) oder `{"radio": "https://…"}`: ersetzt, was dort läuft.
+- `POST /lautsprecher/{id}/steuern` mit `{"aktion": "umschalten"|"weiter"|"zurueck"|"stopp"}` `{"aktion": "springen", "um": Sekunden}` oder `{"aktion": "lautstaerke", "wert": 0–100}`
+
 ## Podcasts suchen und abonnieren (ab 2.7.0)
 
 In Audiobookshelf dürfen nur Admins Podcasts anlegen. Der Dienst erledigt das deshalb mit einem ABS-Admin-Schlüssel (`ABS_ADMIN_KEY`) für alle angemeldeten Benutzer. Ohne diesen Schlüssel antworten POST und DELETE mit `503 nicht_eingerichtet`.
