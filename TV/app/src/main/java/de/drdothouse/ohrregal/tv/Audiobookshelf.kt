@@ -15,13 +15,24 @@ class AbsFehler(val code: Int) : Exception("Audiobookshelf meldet Fehler $code."
 
 /** Audiobookshelf: Hörbücher und Podcasts mit Fortschritt. */
 class Audiobookshelf(val server: String, private val benutzer: String, private val passwort: String) {
-    private var token: String? = null
+    @Volatile private var token: String? = null
+    @Volatile private var angemeldetUm = 0L
 
     suspend fun anmelden(): String {
         val (code, text) = Netz.hole("$server/login", "POST", JSONObject().put("username", benutzer).put("password", passwort))
         if (code != 200) throw Exception("Audiobookshelf: Benutzername oder Passwort falsch.")
         val u = JSONObject(text).getJSONObject("user")
-        return (u.text("token") ?: u.getString("accessToken")).also { token = it }
+        return (u.text("token") ?: u.getString("accessToken")).also { token = it; angemeldetUm = System.currentTimeMillis() }
+    }
+
+    /**
+     * Audioadresse mit gültigem Token. Es gilt nur eine Stunde, der Player lädt lange Dateien aber stückweise mit der
+     * Adresse vom Start: Ohne frisches Token bräche die Wiedergabe mittendrin mit 401 ab. Andere Adressen bleiben, wie sie sind.
+     */
+    suspend fun frisch(url: String): String {
+        if (!url.startsWith("$server/api/")) return url
+        val t = token?.takeIf { System.currentTimeMillis() - angemeldetUm < TOKEN_ALTER } ?: anmelden()
+        return mitToken(url, t)
     }
 
     private suspend fun hole(pfad: String, methode: String = "GET", json: JSONObject? = null): String {

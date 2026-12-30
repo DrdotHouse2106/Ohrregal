@@ -9,6 +9,11 @@ import org.junit.Test
 /** Prüft die reine Logik aus Logik.kt. Aufruf: `gradle testDirektDebugUnitTest` im Ordner TV. */
 class LogikTest {
 
+    @Test fun tokenWirdInDerAdresseGetauscht() {
+        assertEquals("https://abs/api/items/1/file/2?token=neu", mitToken("https://abs/api/items/1/file/2?token=alt.x-y", "neu"))
+        assertEquals("https://abs/a?x=1&token=n$1&ts=3", mitToken("https://abs/a?x=1&token=alt&ts=3", "n$1"))
+    }
+
     // MARK: Schlaf-Timer
 
     @Test fun schlafTimerSpieltVorDenLetztenZehnSekundenInVollerLautstaerke() {

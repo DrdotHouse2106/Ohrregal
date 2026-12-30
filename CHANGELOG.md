@@ -8,6 +8,12 @@ So zählen die Versionen:
 - **TV-App:** `0.1.<Laufnummer des Ablaufs „TV-App“>`, zu sehen am Fernseher unter Einstellungen. Jede Fassung liegt als Release `tv-0.1.<Nummer>` vor.
 - **Server-Dienst:** eigene Nummer (`VERSION` in `Dienst/hoerbuch_wunsch.py`), abrufbar unter `/wunsch-api/status`.
 
+## 30.12.2026
+
+### TV-App
+
+- **Hörbücher und Podcasts brechen nicht mehr nach etwa einer Stunde ab:** Der Zugang zu Audiobookshelf gilt nur eine Stunde. Beim Nachladen holt sich der Fernseher jetzt rechtzeitig einen neuen.
+
 ## 29.12.2026
 
 ### TV-App

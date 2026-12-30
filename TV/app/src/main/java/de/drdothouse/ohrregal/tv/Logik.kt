@@ -5,6 +5,12 @@ package de.drdothouse.ohrregal.tv
  * (app/src/test) und damit sie sich leichter mit dem iPhone (Kern/Wiedergabe/Player.swift) vergleichen lässt.
  */
 
+/** So lange wird ein Token von Audiobookshelf für Audiodateien benutzt (gültig ist es eine Stunde). */
+const val TOKEN_ALTER = 30 * 60_000L
+
+/** Tauscht das Token in einer Adresse aus. */
+fun mitToken(url: String, token: String) = url.replace(Regex("(?<=[?&]token=)[^&]*"), Regex.escapeReplacement(token))
+
 /** Schlaf-Timer mit Minuten. Die Uhr läuft auch in der Pause weiter. */
 object SchlafTimer {
     /** Die letzten Sekunden wird es leiser. */
